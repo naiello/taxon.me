@@ -1,4 +1,4 @@
-import {type RefObject, useCallback, useEffect, useRef, useState} from "react";
+import {type RefObject, useCallback, useEffect, useId, useRef, useState} from "react";
 
 import {searchTaxa} from "../api/inaturalist";
 import {HINT_HIGHLIGHT_CLASS} from "../constants";
@@ -51,6 +51,10 @@ export function TaxonAutocomplete({
     const [open, setOpen] = useState(false);
     const [selected, setSelected] = useState<TaxonSummary | null>(null);
     const [flashClass, setFlashClass] = useState<string | null>(null);
+    // The suggestion reached with the arrow keys. The input keeps the actual focus, so that typing still works.
+    const [activeId, setActiveId] = useState<number | null>(null);
+    const listId = useId();
+    const listRef = useRef<HTMLDivElement>(null);
     const containerRef = useRef<HTMLDivElement>(null);
     useClickOutside(containerRef, () => setOpen(false));
 
@@ -60,6 +64,10 @@ export function TaxonAutocomplete({
     const suggestions = results.filter(
         (taxon) => taxon.id !== withinTaxonId && !wrongGuesses.some((guess) => isRuledOut(taxon, guess)),
     );
+    const showSuggestions = open && suggestions.length > 0;
+    // -1 while in the input, or if the active suggestion is no longer in the results
+    const activeIndex = showSuggestions ? suggestions.findIndex((taxon) => taxon.id === activeId) : -1;
+    const optionId = (taxon: TaxonSummary) => `${listId}-${taxon.id}`;
     const wrongCount = wrongGuesses.length;
     // Only flash for new guesses, not ones already made when returning to a question
     const flashedWrongCount = useRef(wrongCount);
@@ -93,6 +101,7 @@ export function TaxonAutocomplete({
         setSelected(taxon);
         setQuery(taxon.preferred_common_name ? `${taxon.preferred_common_name} (${taxon.name})` : taxon.name);
         setOpen(false);
+        setActiveId(null);
     };
 
     const handleSubmit = () => {
@@ -103,15 +112,37 @@ export function TaxonAutocomplete({
         setQuery("");
         setSelected(null);
         setOpen(false);
+        setActiveId(null);
     };
 
     // Picking a suggestion, for one, takes the focus away from the input
     useEnterKey(handleSubmit);
 
+    const moveTo = (index: number) => {
+        setActiveId(suggestions[index]?.id ?? null);
+        listRef.current?.children[index]?.scrollIntoView({block: "nearest"});
+    };
+
     const handleKeyDown = (e: React.KeyboardEvent) => {
         if (e.key === "Enter") {
             e.preventDefault();
-            handleSubmit();
+            // Holding the key down shouldn't pick a suggestion and then submit it straight away
+            if (e.repeat) {
+                return;
+            }
+            if (activeIndex >= 0) {
+                handleSelect(suggestions[activeIndex]);
+            } else {
+                handleSubmit();
+            }
+        } else if (e.key === "ArrowDown" && suggestions.length > 0) {
+            e.preventDefault();
+            setOpen(true);
+            moveTo(Math.min(activeIndex + 1, suggestions.length - 1));
+        } else if (e.key === "ArrowUp" && activeIndex >= 0) {
+            e.preventDefault();
+            // Up from the first suggestion goes back to the input
+            moveTo(activeIndex - 1);
         }
     };
 
@@ -122,11 +153,17 @@ export function TaxonAutocomplete({
                 // On touch screens, the keyboard would cover the photo before the player has had a look
                 autoFocus={hasFinePointer()}
                 type="text"
+                role="combobox"
+                aria-autocomplete="list"
+                aria-expanded={showSuggestions}
+                aria-controls={showSuggestions ? listId : undefined}
+                aria-activedescendant={activeIndex >= 0 ? optionId(suggestions[activeIndex]) : undefined}
                 value={query}
                 onChange={(e) => {
                     setQuery(e.target.value);
                     setSelected(null);
                     setOpen(true);
+                    setActiveId(null);
                     onType?.();
                 }}
                 onKeyDown={handleKeyDown}
@@ -135,13 +172,22 @@ export function TaxonAutocomplete({
                 className={`w-full px-4 py-3 bg-neutral-800 border border-neutral-700 rounded-lg text-white placeholder-neutral-500 focus:outline-none focus:border-neutral-500 text-base mb-2 ${flashClass ?? ""} ${highlighted ? HINT_HIGHLIGHT_CLASS : ""}`}
             />
             {/* Dropdown above the input on mobile, below on desktop */}
-            {open && suggestions.length > 0 && (
-                <div className="absolute bottom-full left-0 right-0 mb-1 lg:bottom-auto lg:top-full lg:mb-0 lg:mt-1 z-[1000] bg-neutral-800 border border-neutral-700 rounded-lg overflow-hidden max-h-64 overflow-y-auto">
-                    {suggestions.map((taxon) => (
+            {showSuggestions && (
+                <div
+                    ref={listRef}
+                    id={listId}
+                    role="listbox"
+                    aria-label="Suggestions"
+                    className="absolute bottom-full left-0 right-0 mb-1 lg:bottom-auto lg:top-full lg:mb-0 lg:mt-1 z-[1000] bg-neutral-800 border border-neutral-700 rounded-lg overflow-hidden max-h-64 overflow-y-auto"
+                >
+                    {suggestions.map((taxon, index) => (
                         <button
                             key={taxon.id}
+                            id={optionId(taxon)}
+                            role="option"
+                            aria-selected={index === activeIndex}
                             onClick={() => handleSelect(taxon)}
-                            className="w-full text-left px-4 py-2.5 hover:bg-neutral-700 transition-colors border-b border-neutral-700/50 last:border-0 cursor-pointer"
+                            className={`w-full text-left px-4 py-2.5 hover:bg-neutral-700 transition-colors border-b border-neutral-700/50 last:border-0 cursor-pointer ${index === activeIndex ? "bg-neutral-700" : ""}`}
                         >
                             <span className="text-white text-base">{taxon.preferred_common_name ?? taxon.name}</span>
                             {taxon.preferred_common_name && (

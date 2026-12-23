@@ -84,16 +84,16 @@ describe("quiz", () => {
         const input = await screen.findByPlaceholderText("Guess the species...");
         if (pick) {
             await user.type(input, "crested");
-            await user.click(await screen.findByRole("button", {name: /Crested Jays/}));
+            await user.click(await screen.findByRole("option", {name: /Crested Jays/}));
             await user.click(screen.getByRole("button", {name: "Guess"}));
         } else {
             await guess(user, "crested jays");
         }
 
         await user.type(input, "b");
-        expect(await screen.findByRole("button", {name: /American Robin/})).toBeInTheDocument();
-        expect(screen.queryByRole("button", {name: /Crested Jays/})).not.toBeInTheDocument();
-        expect(screen.queryByRole("button", {name: /Blue Jay/})).not.toBeInTheDocument();
+        expect(await screen.findByRole("option", {name: /American Robin/})).toBeInTheDocument();
+        expect(screen.queryByRole("option", {name: /Crested Jays/})).not.toBeInTheDocument();
+        expect(screen.queryByRole("option", {name: /Blue Jay/})).not.toBeInTheDocument();
     });
 
     it("leaves out a correct ancestor but keeps its sub-taxa, which include the answer", async () => {
@@ -104,8 +104,8 @@ describe("quiz", () => {
         await guess(user, "Turdus");
         await user.type(screen.getByPlaceholderText("Guess the species..."), "t");
 
-        expect(await screen.findByRole("button", {name: /American Robin/})).toBeInTheDocument();
-        expect(screen.queryByRole("button", {name: /True Thrushes/})).not.toBeInTheDocument();
+        expect(await screen.findByRole("option", {name: /American Robin/})).toBeInTheDocument();
+        expect(screen.queryByRole("option", {name: /True Thrushes/})).not.toBeInTheDocument();
     });
 
     it("only suggests taxa within the group being filtered by, leaving out the group itself", async () => {
@@ -124,15 +124,15 @@ describe("quiz", () => {
 
         const input = await screen.findByPlaceholderText("Guess the species...");
         await user.type(input, "b");
-        expect(await screen.findByRole("button", {name: /American Robin/})).toBeInTheDocument();
-        expect(screen.queryByRole("button", {name: /Birds/})).not.toBeInTheDocument();
+        expect(await screen.findByRole("option", {name: /American Robin/})).toBeInTheDocument();
+        expect(screen.queryByRole("option", {name: /Birds/})).not.toBeInTheDocument();
         await user.clear(input);
 
         // A correct guess that's broader than the group doesn't widen the suggestions
         await guess(user, "Animals");
         await user.type(input, "b");
-        expect(await screen.findByRole("button", {name: /American Robin/})).toBeInTheDocument();
-        expect(screen.queryByRole("button", {name: /Birds/})).not.toBeInTheDocument();
+        expect(await screen.findByRole("option", {name: /American Robin/})).toBeInTheDocument();
+        expect(screen.queryByRole("option", {name: /Birds/})).not.toBeInTheDocument();
         expect(new Set(searchedWithin)).toEqual(new Set([String(aves.id)]));
     });
 
@@ -205,10 +205,41 @@ describe("quiz", () => {
 
         const input = await screen.findByPlaceholderText("Guess the species...");
         await user.type(input, "robin");
-        await user.click(await screen.findByRole("button", {name: /American Robin/}));
+        await user.click(await screen.findByRole("option", {name: /American Robin/}));
         expect(input).not.toHaveFocus();
 
         // This shows the answer rather than going straight past it
+        await user.keyboard("{Enter}");
+        expect(screen.getByText("Correct")).toBeInTheDocument();
+    });
+
+    it("picks suggestions with the arrow keys, going back to the input from the top", async () => {
+        stubApi({"taxa/autocomplete": () => ({results: [blueJay.taxon, robin.taxon]})});
+        const user = userEvent.setup();
+        await startWorldwide(user);
+
+        const input = await screen.findByPlaceholderText("Guess the species...");
+        await user.type(input, "b");
+        const first = await screen.findByRole("option", {name: /Blue Jay/});
+        const last = screen.getByRole("option", {name: /American Robin/});
+
+        await user.keyboard("{ArrowDown}");
+        expect(first).toHaveAttribute("aria-selected", "true");
+        expect(input).toHaveAttribute("aria-activedescendant", first.id);
+
+        await user.keyboard("{ArrowUp}");
+        expect(first).toHaveAttribute("aria-selected", "false");
+        expect(input).not.toHaveAttribute("aria-activedescendant");
+        expect(input).toHaveFocus();
+
+        // Going down stops at the last suggestion
+        await user.keyboard("{ArrowDown}{ArrowDown}{ArrowDown}");
+        expect(last).toHaveAttribute("aria-selected", "true");
+
+        await user.keyboard("{Enter}");
+        expect(input).toHaveValue("American Robin (Turdus migratorius)");
+        expect(screen.queryByRole("option")).not.toBeInTheDocument();
+
         await user.keyboard("{Enter}");
         expect(screen.getByText("Correct")).toBeInTheDocument();
     });

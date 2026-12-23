@@ -14,6 +14,9 @@ window.matchMedia = (query: string) =>
         removeEventListener: () => {},
     }) as unknown as MediaQueryList;
 
+// jsdom doesn't implement scrolling
+Element.prototype.scrollIntoView = () => {};
+
 // Tailwind isn't loaded in tests. Supporting its `hidden` class keeps desktop-only elements out of role
 // queries, matching what a phone-sized browser shows.
 const style = document.createElement("style");
