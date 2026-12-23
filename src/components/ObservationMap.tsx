@@ -34,27 +34,27 @@ function MapBoundsUpdater({center, radius}: {center: {lat: number; lng: number};
     const map = useMap();
 
     useEffect(() => {
-        if (radius) {
-            const bounds = L.latLng(center.lat, center.lng).toBounds(radius * 2);
-            map.fitBounds(bounds, {padding: [20, 20]});
-        } else {
-            map.setView([center.lat, center.lng], 11);
-        }
-    }, [map, center.lat, center.lng, radius]);
-
-    // Invalidate size and re-fit bounds when the map container becomes visible after being hidden
-    useEffect(() => {
-        const container = map.getContainer();
-        const observer = new ResizeObserver(() => {
-            map.invalidateSize();
+        const fit = () => {
             if (radius) {
+                // A hidden (0x0) map yields a NaN zoom from fitBounds; the observer below re-fits once it's visible.
+                const size = map.getSize();
+                if (size.x === 0 || size.y === 0) {
+                    return;
+                }
                 const bounds = L.latLng(center.lat, center.lng).toBounds(radius * 2);
                 map.fitBounds(bounds, {padding: [20, 20]});
             } else {
                 map.setView([center.lat, center.lng], 11);
             }
+        };
+        fit();
+
+        // Invalidate size and re-fit bounds when the map container becomes visible after being hidden
+        const observer = new ResizeObserver(() => {
+            map.invalidateSize();
+            fit();
         });
-        observer.observe(container);
+        observer.observe(map.getContainer());
         return () => observer.disconnect();
     }, [map, center.lat, center.lng, radius]);
 
