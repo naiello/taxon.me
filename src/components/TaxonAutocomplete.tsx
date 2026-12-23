@@ -1,6 +1,7 @@
-import {useCallback, useEffect, useRef, useState} from "react";
+import {type RefObject, useCallback, useEffect, useRef, useState} from "react";
 
 import {searchTaxa} from "../api/inaturalist";
+import {HINT_HIGHLIGHT_CLASS} from "../constants";
 import {useClickOutside} from "../hooks/useClickOutside";
 import {useDebouncedSearch} from "../hooks/useDebouncedSearch";
 import {hasName} from "../lib/taxon";
@@ -20,6 +21,10 @@ interface Props {
     partialCount: number;
     /** Restricts suggestions to descendants of this taxon, excluding the taxon itself */
     withinTaxonId?: number;
+    /** Called when the player edits their guess */
+    onType?: () => void;
+    inputRef?: RefObject<HTMLInputElement | null>;
+    highlighted?: boolean;
 }
 
 function isRuledOut(taxon: TaxonSummary, guess: WrongGuess): boolean {
@@ -30,7 +35,16 @@ function isRuledOut(taxon: TaxonSummary, guess: WrongGuess): boolean {
     return guess.taxonIds.some((id) => taxon.id === id || taxon.ancestor_ids?.includes(id));
 }
 
-export function TaxonAutocomplete({onSubmit, onSkip, wrongGuesses, partialCount, withinTaxonId}: Props) {
+export function TaxonAutocomplete({
+    onSubmit,
+    onSkip,
+    wrongGuesses,
+    partialCount,
+    withinTaxonId,
+    onType,
+    inputRef,
+    highlighted = false,
+}: Props) {
     const [query, setQuery] = useState("");
     const [open, setOpen] = useState(false);
     const [selected, setSelected] = useState<TaxonSummary | null>(null);
@@ -94,17 +108,19 @@ export function TaxonAutocomplete({onSubmit, onSkip, wrongGuesses, partialCount,
     return (
         <div ref={containerRef} className="relative w-full">
             <input
+                ref={inputRef}
                 type="text"
                 value={query}
                 onChange={(e) => {
                     setQuery(e.target.value);
                     setSelected(null);
                     setOpen(true);
+                    onType?.();
                 }}
                 onKeyDown={handleKeyDown}
                 onFocus={() => setOpen(true)}
                 placeholder="Guess the species..."
-                className={`w-full px-4 py-3 bg-neutral-800 border border-neutral-700 rounded-lg text-white placeholder-neutral-500 focus:outline-none focus:border-neutral-500 text-base mb-2 ${flashClass ?? ""}`}
+                className={`w-full px-4 py-3 bg-neutral-800 border border-neutral-700 rounded-lg text-white placeholder-neutral-500 focus:outline-none focus:border-neutral-500 text-base mb-2 ${flashClass ?? ""} ${highlighted ? HINT_HIGHLIGHT_CLASS : ""}`}
             />
             {/* Dropdown above the input on mobile, below on desktop */}
             {open && suggestions.length > 0 && (

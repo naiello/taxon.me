@@ -23,17 +23,17 @@ export function ResumeBanner({game, onResume, onDismiss}: Props) {
 
     return (
         <section
-            aria-label="Resume game"
-            className="relative w-full max-w-md mb-6 p-4 bg-green-950/60 border border-green-800 rounded-lg"
+            aria-label="Resume quiz"
+            className="relative w-full max-w-md mb-6 p-4 bg-blue-950 border border-blue-600 rounded-lg"
         >
             <button
                 onClick={onDismiss}
-                aria-label="Discard saved game"
+                aria-label="Discard saved quiz"
                 className="absolute top-1.5 right-1.5 w-8 h-8 flex items-center justify-center text-xl leading-none text-neutral-400 hover:text-white transition-colors cursor-pointer"
             >
                 ×
             </button>
-            <h2 className="font-bold pr-8">Resume game?</h2>
+            <h2 className="font-bold pr-8">Resume quiz?</h2>
             <p className="mt-1 text-sm text-neutral-300 break-words">
                 {details.map((detail, i) => (
                     <Fragment key={detail}>
@@ -49,7 +49,7 @@ export function ResumeBanner({game, onResume, onDismiss}: Props) {
                 </div>
                 <button
                     onClick={onResume}
-                    className="px-4 py-2 bg-green-700 hover:bg-green-600 text-white rounded-lg font-medium text-sm transition-colors cursor-pointer"
+                    className="px-4 py-2 bg-blue-700 hover:bg-blue-600 text-white rounded-lg font-medium text-sm transition-colors cursor-pointer"
                 >
                     Resume
                 </button>

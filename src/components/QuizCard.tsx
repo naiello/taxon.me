@@ -1,11 +1,13 @@
-import {useState} from "react";
+import {useRef, useState} from "react";
 
 import {observationUrl, searchTaxa, taxonUrl} from "../api/inaturalist";
-import {OUTCOME_LABELS} from "../constants";
+import {HINT_HIGHLIGHT_CLASS, OUTCOME_LABELS} from "../constants";
+import {useHints} from "../hooks/useHints";
 import {isDesktop} from "../lib/media";
 import {hasName} from "../lib/taxon";
 import type {GuessRoundOutcome, Observation, TaxonSummary} from "../types";
 import {ExternalLink} from "./ExternalLink";
+import {HintTooltip} from "./HintTooltip";
 import {ObservationMap} from "./ObservationMap";
 import {ObserverLine} from "./ObserverLine";
 import {PhotoCarousel} from "./PhotoCarousel";
@@ -22,6 +24,8 @@ type Guess =
 
 interface Props {
     observation: Observation;
+    /** False while the card is kept in the background, e.g. when browsing */
+    visible: boolean;
     /** The group observations are filtered to, which the player already knows the answer belongs to */
     filterTaxonId?: number;
     onOutcome: (outcome: GuessRoundOutcome) => void;
@@ -38,12 +42,15 @@ const OUTCOME_BADGE_CLASSES: Record<GuessRoundOutcome, string> = {
     skipped: "bg-yellow-900/70 text-yellow-400",
 };
 
-export function QuizCard({observation, filterTaxonId, onOutcome, onNext}: Props) {
+export function QuizCard({observation, visible, filterTaxonId, onOutcome, onNext}: Props) {
     const [guesses, setGuesses] = useState<Guess[]>([]);
     /** Set once the round is over */
     const [outcome, setOutcome] = useState<GuessRoundOutcome | null>(null);
     const [historyExpanded, setHistoryExpanded] = useState(false);
     const [showMap, setShowMap] = useState(isDesktop);
+    const guessInputRef = useRef<HTMLInputElement>(null);
+    const photoArrowRef = useRef<HTMLButtonElement>(null);
+    const partialIconRef = useRef<HTMLSpanElement>(null);
 
     const taxon = observation.taxon;
     const ancestors = taxon.ancestors ?? [];
@@ -85,6 +92,9 @@ export function QuizCard({observation, filterTaxonId, onOutcome, onNext}: Props)
             guess = {result: "incorrect", label, taxonIds: resolved ? [resolved.id] : []};
         }
 
+        // The player has moved on from any open hint. This also makes way for the one about partial guesses.
+        dismissHint();
+
         const newGuesses = [...guesses, guess];
         setGuesses(newGuesses);
         if (guess.result === "correct") {
@@ -109,11 +119,23 @@ export function QuizCard({observation, filterTaxonId, onOutcome, onNext}: Props)
             ? mostSpecificPartial.taxonId
             : filterTaxonId;
 
+    const guessing = visible && outcome === null;
+    const {activeHint, dismissHint} = useHints([
+        ...(guessing ? (["guess"] as const) : []),
+        ...(guessing && mostSpecificPartial ? (["partial"] as const) : []),
+        ...(visible && observation.photos.length > 1 ? (["photos"] as const) : []),
+    ]);
+
     return (
         <div className="h-full flex flex-col lg:flex-row">
             {/* Photo area */}
             <div className="flex-1 min-h-0 relative overflow-hidden">
-                <PhotoCarousel photos={observation.photos} />
+                <PhotoCarousel
+                    photos={observation.photos}
+                    arrowRef={photoArrowRef}
+                    arrowsHighlighted={activeHint === "photos"}
+                    onNavigate={activeHint === "photos" ? dismissHint : undefined}
+                />
             </div>
 
             {/* Controls panel — bottom bar on mobile, sidebar on desktop */}
@@ -126,6 +148,10 @@ export function QuizCard({observation, filterTaxonId, onOutcome, onNext}: Props)
                             wrongGuesses={guesses.filter((g) => g.result === "incorrect")}
                             partialCount={partialGuesses.length}
                             withinTaxonId={knownTaxonId}
+                            inputRef={guessInputRef}
+                            highlighted={activeHint === "guess"}
+                            // On phones, the suggestions appear in the same place as these hints
+                            onType={activeHint === "photos" ? undefined : dismissHint}
                         />
                         {mostSpecificPartial && (
                             <TaxonLineage
@@ -186,7 +212,17 @@ export function QuizCard({observation, filterTaxonId, onOutcome, onNext}: Props)
                         <span className="text-neutral-400 text-sm">Guesses:</span>
                         {GUESS_SLOT_KEYS.map((slotKey, i) =>
                             i < guesses.length ? (
-                                <OutcomeIcon key={slotKey} outcome={guesses[i].result} size={16} />
+                                <span
+                                    key={slotKey}
+                                    ref={guesses[i] === mostSpecificPartial ? partialIconRef : undefined}
+                                    className={`rounded-full ${
+                                        activeHint === "partial" && guesses[i] === mostSpecificPartial
+                                            ? `${HINT_HIGHLIGHT_CLASS} ring-offset-4 ring-offset-neutral-900`
+                                            : ""
+                                    }`}
+                                >
+                                    <OutcomeIcon outcome={guesses[i].result} size={16} />
+                                </span>
                             ) : (
                                 <EmptyCircleIcon key={slotKey} size={16} className="text-neutral-600" />
                             ),
@@ -251,6 +287,41 @@ export function QuizCard({observation, filterTaxonId, onOutcome, onNext}: Props)
                     )}
                 </div>
             </div>
+
+            {activeHint === "guess" && (
+                <HintTooltip
+                    key="guess"
+                    anchorRef={guessInputRef}
+                    placement="above"
+                    desktopPlacement="side"
+                    onDismiss={dismissHint}
+                >
+                    <p>
+                        Your goal is to guess the <strong>species</strong> in {MAX_GUESSES} guesses. Not sure? Guess a
+                        broader group to narrow down the options, such as “Owls” for a Snowy Owl.
+                    </p>
+                </HintTooltip>
+            )}
+            {activeHint === "photos" && (
+                <HintTooltip key="photos" anchorRef={photoArrowRef} placement="side" onDismiss={dismissHint}>
+                    <p>This observation has more than one photo. Use the arrows to see the others.</p>
+                </HintTooltip>
+            )}
+            {activeHint === "partial" && mostSpecificPartial && (
+                <HintTooltip
+                    key="partial"
+                    anchorRef={partialIconRef}
+                    placement="above"
+                    desktopPlacement="below"
+                    onDismiss={dismissHint}
+                >
+                    <p>
+                        <OutcomeIcon outcome="partial" size={14} className="inline align-[-2px]" /> means you’re partly
+                        right: the species belongs to <strong>{mostSpecificPartial.label}</strong>. Suggestions will now
+                        only include taxa within that group.
+                    </p>
+                </HintTooltip>
+            )}
         </div>
     );
 }

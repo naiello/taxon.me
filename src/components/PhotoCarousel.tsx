@@ -1,14 +1,26 @@
-import {useRef, useState} from "react";
+import {type RefObject, useRef, useState} from "react";
 
 import {getPhotoUrl} from "../api/inaturalist";
+import {HINT_HIGHLIGHT_CLASS} from "../constants";
 import type {Photo} from "../types";
 
 interface Props {
     photos: Photo[];
     dotsClassName?: string;
+    /** Called when the player switches photos */
+    onNavigate?: () => void;
+    /** Set to the arrow to the next photo, or to the previous one when on the last photo */
+    arrowRef?: RefObject<HTMLButtonElement | null>;
+    arrowsHighlighted?: boolean;
 }
 
-export function PhotoCarousel({photos, dotsClassName = "bottom-4"}: Props) {
+export function PhotoCarousel({
+    photos,
+    dotsClassName = "bottom-4",
+    onNavigate,
+    arrowRef,
+    arrowsHighlighted = false,
+}: Props) {
     const [current, setCurrent] = useState(0);
     const containerRef = useRef<HTMLDivElement>(null);
     const touchStartX = useRef(0);
@@ -16,6 +28,7 @@ export function PhotoCarousel({photos, dotsClassName = "bottom-4"}: Props) {
 
     const goTo = (index: number) => {
         setCurrent(Math.max(0, Math.min(index, photos.length - 1)));
+        onNavigate?.();
     };
 
     const handleTouchStart = (e: React.TouchEvent) => {
@@ -76,16 +89,20 @@ export function PhotoCarousel({photos, dotsClassName = "bottom-4"}: Props) {
                 <>
                     {current > 0 && (
                         <button
+                            ref={current === photos.length - 1 ? arrowRef : undefined}
+                            aria-label="Previous photo"
                             onClick={() => goTo(current - 1)}
-                            className="absolute left-2 top-1/2 -translate-y-1/2 bg-black/50 hover:bg-black/70 text-white rounded-full w-10 h-10 flex items-center justify-center text-xl backdrop-blur-sm cursor-pointer"
+                            className={`absolute left-2 top-1/2 -translate-y-1/2 bg-black/50 hover:bg-black/70 text-white rounded-full w-10 h-10 flex items-center justify-center text-xl backdrop-blur-sm cursor-pointer ${arrowsHighlighted ? HINT_HIGHLIGHT_CLASS : ""}`}
                         >
                             ‹
                         </button>
                     )}
                     {current < photos.length - 1 && (
                         <button
+                            ref={arrowRef}
+                            aria-label="Next photo"
                             onClick={() => goTo(current + 1)}
-                            className="absolute right-2 top-1/2 -translate-y-1/2 bg-black/50 hover:bg-black/70 text-white rounded-full w-10 h-10 flex items-center justify-center text-xl backdrop-blur-sm cursor-pointer"
+                            className={`absolute right-2 top-1/2 -translate-y-1/2 bg-black/50 hover:bg-black/70 text-white rounded-full w-10 h-10 flex items-center justify-center text-xl backdrop-blur-sm cursor-pointer ${arrowsHighlighted ? HINT_HIGHLIGHT_CLASS : ""}`}
                         >
                             ›
                         </button>

@@ -226,6 +226,7 @@ export function ObservationFeed({searchParams, initialMode = "quiz", resumedGame
                             <QuizCard
                                 key={quizObs.id}
                                 observation={quizObs}
+                                visible={quizMode}
                                 filterTaxonId={searchParams.taxon_id}
                                 onOutcome={handleOutcome}
                                 onNext={handleNext}

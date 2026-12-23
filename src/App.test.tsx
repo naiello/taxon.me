@@ -1,4 +1,4 @@
-import {cleanup, render, screen, within} from "@testing-library/react";
+import {cleanup, fireEvent, render, screen, within} from "@testing-library/react";
 import userEvent, {type UserEvent} from "@testing-library/user-event";
 import {describe, expect, it} from "vitest";
 
@@ -19,7 +19,7 @@ async function startWorldwide(user: UserEvent, mode: "Quiz" | "Browse" = "Quiz")
     render(<App />);
     await user.click(screen.getByRole("button", {name: "Worldwide"}));
     await user.click(screen.getByRole("button", {name: mode}));
-    await user.click(screen.getByRole("button", {name: "Browse Observations"}));
+    await user.click(screen.getByRole("button", {name: mode === "Quiz" ? "Start Quiz" : "Browse Observations"}));
 }
 
 async function guess(user: UserEvent, text: string) {
@@ -120,7 +120,7 @@ describe("quiz", () => {
         render(<App />);
         await user.click(screen.getByRole("button", {name: "Worldwide"}));
         await user.click(screen.getByRole("button", {name: "Birds"}));
-        await user.click(screen.getByRole("button", {name: "Browse Observations"}));
+        await user.click(screen.getByRole("button", {name: "Start Quiz"}));
 
         const input = await screen.findByPlaceholderText("Guess the species...");
         await user.type(input, "b");
@@ -176,6 +176,118 @@ describe("quiz", () => {
     });
 });
 
+describe("hints", () => {
+    const GUESS_HINT = /guess the species in 5 guesses/;
+    const PHOTOS_HINT = /more than one photo/;
+    const PARTIAL_HINT = /partly right: the species belongs to True Thrushes/;
+
+    const twoPhotoRobin = {...robin, photos: [...robin.photos, {...robin.photos[0], id: 1011}]};
+    // Fails if there's more than one on screen
+    const hint = () => screen.queryByRole("status", {name: "Hint"});
+    const dismiss = (user: UserEvent) => user.click(screen.getByRole("button", {name: "Got it"}));
+
+    it("shows one hint at a time, moving on as each is dismissed", async () => {
+        stubApi({observations: () => observationsResponse([twoPhotoRobin])});
+        const user = userEvent.setup();
+        await startWorldwide(user);
+
+        await screen.findByPlaceholderText("Guess the species...");
+        expect(hint()).toHaveTextContent(GUESS_HINT);
+        await dismiss(user);
+        expect(hint()).toHaveTextContent(PHOTOS_HINT);
+        await user.keyboard("{Escape}");
+        expect(hint()).not.toBeInTheDocument();
+        await guess(user, "Turdus");
+        expect(hint()).toHaveTextContent(PARTIAL_HINT);
+        await dismiss(user);
+        expect(hint()).not.toBeInTheDocument();
+    });
+
+    it("doesn't repeat hints in later games, even ones that weren't dismissed", async () => {
+        stubApi();
+        const user = userEvent.setup();
+        await startWorldwide(user);
+        await screen.findByPlaceholderText("Guess the species...");
+        expect(hint()).toHaveTextContent(GUESS_HINT);
+
+        cleanup();
+        await startWorldwide(user);
+        await screen.findByPlaceholderText("Guess the species...");
+        expect(hint()).not.toBeInTheDocument();
+
+        await guess(user, "Turdus");
+        expect(hint()).toHaveTextContent(PARTIAL_HINT);
+
+        cleanup();
+        await startWorldwide(user);
+        await guess(user, "Turdus");
+        expect(hint()).not.toBeInTheDocument();
+    });
+
+    it("replaces an open hint when a partial guess is made", async () => {
+        stubApi({observations: () => observationsResponse([twoPhotoRobin])});
+        const user = userEvent.setup();
+        await startWorldwide(user);
+        await screen.findByPlaceholderText("Guess the species...");
+        await dismiss(user);
+        expect(hint()).toHaveTextContent(PHOTOS_HINT);
+
+        await guess(user, "Turdus");
+
+        expect(hint()).toHaveTextContent(PARTIAL_HINT);
+    });
+
+    it("closes the photos hint once the player switches photos", async () => {
+        stubApi({observations: () => observationsResponse([twoPhotoRobin])});
+        const user = userEvent.setup();
+        await startWorldwide(user);
+        await screen.findByPlaceholderText("Guess the species...");
+        await dismiss(user);
+
+        await user.click(screen.getByRole("button", {name: "Next photo"}));
+
+        expect(hint()).not.toBeInTheDocument();
+    });
+
+    it("explains the map's controls as they come into use", async () => {
+        const user = userEvent.setup();
+        const {container} = render(<App />);
+        expect(hint()).not.toBeInTheDocument();
+        await user.click(screen.getByRole("button", {name: "Map"}));
+        expect(hint()).toHaveTextContent(/place its center/);
+
+        await user.click(container.querySelector(".leaflet-container")!);
+        expect(hint()).toHaveTextContent(/Use this slider/);
+        fireEvent.change(screen.getByRole("slider", {name: "Radius"}), {target: {value: "50"}});
+        expect(hint()).not.toBeInTheDocument();
+
+        await user.click(screen.getByRole("button", {name: "Rectangle"}));
+        expect(hint()).toHaveTextContent(/drag across the map/);
+        await dismiss(user);
+        expect(hint()).not.toBeInTheDocument();
+
+        // None of them come back
+        await user.click(screen.getByRole("button", {name: "Circle"}));
+        expect(hint()).not.toBeInTheDocument();
+        cleanup();
+        render(<App />);
+        await user.click(screen.getByRole("button", {name: "Map"}));
+        expect(hint()).not.toBeInTheDocument();
+    });
+
+    it("waits for quiz mode when starting out browsing", async () => {
+        stubApi();
+        const user = userEvent.setup();
+        await startWorldwide(user, "Browse");
+        await screen.findByRole("heading", {name: "American Robin"});
+        expect(hint()).not.toBeInTheDocument();
+
+        await user.click(screen.getByRole("button", {name: "Quiz"}));
+
+        expect(hint()).toHaveTextContent(GUESS_HINT);
+    });
+});
+
 describe("browse", () => {
     it("shows identified, living organisms and leaves out the rest", async () => {
         stubApi({observations: () => observationsResponse([robin, blueJay, deadRobin, unidentified])});
@@ -189,6 +301,20 @@ describe("browse", () => {
 });
 
 describe("search", () => {
+    it("describes the chosen mode and labels the start button to match", async () => {
+        stubApi();
+        const user = userEvent.setup();
+        render(<App />);
+        expect(screen.getByText("Practice species identification")).toBeInTheDocument();
+        expect(screen.getByRole("button", {name: "Start Quiz"})).toBeInTheDocument();
+
+        await user.click(screen.getByRole("button", {name: "Browse"}));
+
+        expect(screen.getByText("Browse observations freely")).toBeInTheDocument();
+        expect(screen.getByRole("button", {name: "Browse Observations"})).toBeInTheDocument();
+        expect(screen.queryByRole("button", {name: "Start Quiz"})).not.toBeInTheDocument();
+    });
+
     it("searches observations within a chosen place", async () => {
         const api = stubApi();
         const user = userEvent.setup();
@@ -196,7 +322,7 @@ describe("search", () => {
 
         await user.type(screen.getByPlaceholderText("Search for a place..."), "Yosemite");
         await user.click(await screen.findByRole("button", {name: /Yosemite National Park/}));
-        await user.click(screen.getByRole("button", {name: "Browse Observations"}));
+        await user.click(screen.getByRole("button", {name: "Start Quiz"}));
 
         await screen.findByPlaceholderText("Guess the species...");
         // Yosemite has no boundary in the fake API, so it's searched as a circle around its location
@@ -214,7 +340,7 @@ describe("search", () => {
         await user.click(screen.getByRole("button", {name: "Birds"}));
         await user.type(screen.getByPlaceholderText("Search iNaturalist users..."), "kueda");
         await user.click(await screen.findByRole("button", {name: /@kueda/}));
-        await user.click(screen.getByRole("button", {name: "Browse Observations"}));
+        await user.click(screen.getByRole("button", {name: "Start Quiz"}));
 
         await screen.findByPlaceholderText("Guess the species...");
         const query = api.lastObservationsQuery();
@@ -257,7 +383,7 @@ describe("search", () => {
 });
 
 describe("resuming a game", () => {
-    const banner = () => screen.queryByRole("region", {name: "Resume game"});
+    const banner = () => screen.queryByRole("region", {name: "Resume quiz"});
     const goBack = (user: UserEvent) => user.click(screen.getByRole("button", {name: "←"}));
 
     /** Skips the current observation, returning its name */
@@ -276,7 +402,7 @@ describe("resuming a game", () => {
         await user.click(screen.getByRole("button", {name: "Birds"}));
         await user.type(screen.getByPlaceholderText("Search iNaturalist users..."), "kueda");
         await user.click(await screen.findByRole("button", {name: /@kueda/}));
-        await user.click(screen.getByRole("button", {name: "Browse Observations"}));
+        await user.click(screen.getByRole("button", {name: "Start Quiz"}));
         await guess(user, "american robin");
 
         unmount();
@@ -293,7 +419,7 @@ describe("resuming a game", () => {
         render(<App />);
         await user.click(screen.getByRole("button", {name: "Worldwide"}));
         await user.click(screen.getByRole("button", {name: "Birds"}));
-        await user.click(screen.getByRole("button", {name: "Browse Observations"}));
+        await user.click(screen.getByRole("button", {name: "Start Quiz"}));
         const first = await skip(user);
         await goBack(user);
 
@@ -351,7 +477,7 @@ describe("resuming a game", () => {
         await skip(user);
         await goBack(user);
 
-        await user.click(screen.getByRole("button", {name: "Discard saved game"}));
+        await user.click(screen.getByRole("button", {name: "Discard saved quiz"}));
         expect(banner()).not.toBeInTheDocument();
 
         cleanup();
@@ -368,14 +494,14 @@ describe("resuming a game", () => {
 
         await user.click(screen.getByRole("button", {name: "Worldwide"}));
         await user.click(screen.getByRole("button", {name: "Birds"}));
-        await user.click(screen.getByRole("button", {name: "Browse Observations"}));
+        await user.click(screen.getByRole("button", {name: "Start Quiz"}));
         await screen.findByPlaceholderText("Guess the species...");
         await goBack(user);
         expect(banner()).toHaveTextContent("Worldwide · All groups");
 
         await user.click(screen.getByRole("button", {name: "Worldwide"}));
         await user.click(screen.getByRole("button", {name: "Birds"}));
-        await user.click(screen.getByRole("button", {name: "Browse Observations"}));
+        await user.click(screen.getByRole("button", {name: "Start Quiz"}));
         await skip(user);
         await goBack(user);
         expect(banner()).toHaveTextContent("Worldwide · Birds");

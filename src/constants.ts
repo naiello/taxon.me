@@ -11,6 +11,9 @@ export const OUTCOME_LABELS: Record<GuessRoundOutcome, string> = {
     skipped: "Skipped",
 };
 
+/** Ring around the element a hint is pointing to */
+export const HINT_HIGHLIGHT_CLASS = "ring-2 ring-blue-500";
+
 export const TAXON_OPTIONS = [
     {label: "All", taxon_id: undefined},
     {label: "Birds", taxon_id: 3},

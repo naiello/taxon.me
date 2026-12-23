@@ -24,6 +24,11 @@ const APP_MODE_OPTIONS = [
     {value: "browse", label: "Browse"},
 ] as const;
 
+const APP_MODE_TEXT: Record<AppMode, {description: string; startLabel: string}> = {
+    quiz: {description: "Practice species identification", startLabel: "Start Quiz"},
+    browse: {description: "Browse observations freely", startLabel: "Browse Observations"},
+};
+
 const INITIAL_MAP_SELECTION: MapSelection = {
     mode: "circle",
     center: null,
@@ -110,13 +115,16 @@ export function LocationPicker({onSelect, onResume}: Props) {
 
             <div className="w-full max-w-md mt-6">
                 <p className="text-sm text-neutral-400 mb-2">Mode</p>
-                <SegmentedControl
-                    options={APP_MODE_OPTIONS}
-                    value={appMode}
-                    onChange={setAppMode}
-                    size="md"
-                    className="w-fit"
-                />
+                <div className="flex items-center gap-3">
+                    <SegmentedControl
+                        options={APP_MODE_OPTIONS}
+                        value={appMode}
+                        onChange={setAppMode}
+                        size="md"
+                        className="shrink-0"
+                    />
+                    <p className="text-sm text-neutral-400">{APP_MODE_TEXT[appMode].description}</p>
+                </div>
             </div>
 
             <div className="w-full max-w-md mt-4">
@@ -149,7 +157,7 @@ export function LocationPicker({onSelect, onResume}: Props) {
                     disabled={!area}
                     className="w-full px-6 py-3 bg-green-700 hover:bg-green-600 disabled:bg-neutral-700 disabled:text-neutral-500 text-white rounded-lg font-medium text-base transition-colors cursor-pointer disabled:cursor-default"
                 >
-                    Browse Observations
+                    {APP_MODE_TEXT[appMode].startLabel}
                 </button>
             </div>
 
