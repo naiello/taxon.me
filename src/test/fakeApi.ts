@@ -33,7 +33,14 @@ function observation(id: number, taxon: object | undefined, extra: object = {}) 
     return {
         id,
         taxon,
-        photos: [{id: id * 10, url: `https://example.com/photos/${id}/square.jpg`, attribution: "(c) someone"}],
+        photos: [
+            {
+                id: id * 10,
+                url: `https://example.com/photos/${id}/square.jpg`,
+                attribution: "(c) someone, some rights reserved (CC BY)",
+                license_code: "cc-by",
+            },
+        ],
         user: {login: "observer"},
         location: "37.75,-119.59",
         ...extra,

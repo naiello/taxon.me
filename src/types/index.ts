@@ -3,7 +3,12 @@ import type {GeoJsonObject} from "geojson";
 export interface Photo {
     id: number;
     url: string;
+    /** e.g. "© Someone, some rights reserved". Leaves out the name of a Creative Commons license. */
     attribution: string;
+    /** e.g. "cc-by-nc" */
+    license_code: string;
+    /** iNaturalist handle of the photographer */
+    user_login?: string;
 }
 
 export interface TaxonSummary {

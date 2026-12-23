@@ -3,10 +3,12 @@ import {type RefObject, useRef, useState} from "react";
 import {getPhotoUrl} from "../api/inaturalist";
 import {HINT_HIGHLIGHT_CLASS} from "../constants";
 import type {Photo} from "../types";
+import {PhotoLicense} from "./PhotoLicense";
 
 interface Props {
     photos: Photo[];
     dotsClassName?: string;
+    licenseClassName?: string;
     /** Called when the player switches photos */
     onNavigate?: () => void;
     /** Set to the arrow to the next photo, or to the previous one when on the last photo */
@@ -17,6 +19,7 @@ interface Props {
 export function PhotoCarousel({
     photos,
     dotsClassName = "bottom-4",
+    licenseClassName = "bottom-3 right-3",
     onNavigate,
     arrowRef,
     arrowsHighlighted = false,
@@ -83,6 +86,8 @@ export function PhotoCarousel({
                     </div>
                 ))}
             </div>
+
+            <PhotoLicense photo={photos[current]} className={licenseClassName} />
 
             {/* Arrow buttons (desktop) */}
             {photos.length > 1 && (

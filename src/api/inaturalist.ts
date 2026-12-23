@@ -1,6 +1,6 @@
 import type {GeoJsonObject} from "geojson";
 
-import type {Coordinates, INaturalistUser, Observation, Place, SearchParams, TaxonSummary} from "../types";
+import type {Coordinates, INaturalistUser, Observation, Photo, Place, SearchParams, TaxonSummary} from "../types";
 
 const BASE_URL = "https://api.inaturalist.org/v1";
 const SITE_URL = "https://www.inaturalist.org";
@@ -45,9 +45,16 @@ interface ApiAnnotation {
     controlled_value_id?: number;
 }
 
+interface ApiPhoto {
+    id: number;
+    url: string;
+    attribution?: string;
+    license_code?: string | null;
+}
+
 interface ApiObservationResult {
     id: number;
-    photos?: {id: number; url: string; attribution?: string}[];
+    photos?: ApiPhoto[];
     taxon?: ApiTaxonResult;
     user?: {login: string; name?: string | null};
     place_guess?: string;
@@ -138,6 +145,7 @@ export async function fetchObservations(
     const params = new URLSearchParams({
         quality_grade: "research",
         photos: "true",
+        photo_licensed: "true",
         per_page: String(OBSERVATIONS_PER_PAGE),
         page: String(page),
         order: "desc",
@@ -175,6 +183,7 @@ export async function fetchObservations(
     const usable = data.results.filter(
         (raw): raw is ApiObservationWithTaxon =>
             raw.taxon != null &&
+            licensedPhotos(raw).length > 0 &&
             !excluded.has(raw.id) &&
             annotationIsUnsetOr(raw, ALIVE_OR_DEAD_TERM_ID, ALIVE_TERM_VALUE_ID) &&
             annotationIsUnsetOr(raw, EVIDENCE_OF_PRESENCE_TERM_ID, ORGANISM_TERM_VALUE_ID),
@@ -217,11 +226,31 @@ function mapTaxon(t: ApiTaxonResult): TaxonSummary {
     };
 }
 
+/** Leaves out photos with all rights reserved, which an observation can have alongside licensed ones */
+function licensedPhotos(raw: ApiObservationResult): ApiPhoto[] {
+    return (raw.photos ?? []).filter((p) => p.license_code);
+}
+
+function mapPhoto(p: ApiPhoto, user: ApiObservationResult["user"]): Photo {
+    let attribution = (p.attribution ?? "").replace(/^\(c\)/i, "©").replace(/ \(CC[^)]*\)$/, "");
+    // For CC0 photos the API only says "no rights reserved", without naming the photographer
+    if (p.license_code === "cc0") {
+        attribution = [user?.name || user?.login, "no rights reserved"].filter(Boolean).join(", ");
+    }
+    return {
+        id: p.id,
+        url: p.url,
+        attribution,
+        license_code: p.license_code ?? "",
+        user_login: user?.login,
+    };
+}
+
 function mapObservation(raw: ApiObservationWithTaxon, taxaById: Map<number, TaxonSummary>): Observation {
     const ancestorIds = raw.taxon.ancestor_ids;
     return {
         id: raw.id,
-        photos: (raw.photos ?? []).map((p) => ({id: p.id, url: p.url, attribution: p.attribution ?? ""})),
+        photos: licensedPhotos(raw).map((p) => mapPhoto(p, raw.user)),
         taxon: {
             ...mapTaxon(raw.taxon),
             ancestors: ancestorIds?.map((id) => taxaById.get(id)).filter((a): a is TaxonSummary => a != null),

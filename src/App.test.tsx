@@ -380,6 +380,102 @@ describe("hints", () => {
     });
 });
 
+describe("photo license", () => {
+    const licensedRobin = {
+        ...robin,
+        user: {login: "observer", name: "Olive Observer"},
+        photos: [
+            {
+                id: 1,
+                url: "https://example.com/photos/1/square.jpg",
+                attribution: "(c) Olive Observer, some rights reserved (CC BY-NC)",
+                license_code: "cc-by-nc",
+            },
+            {
+                id: 2,
+                url: "https://example.com/photos/2/square.jpg",
+                attribution: "no rights reserved",
+                license_code: "cc0",
+            },
+            {
+                id: 3,
+                url: "https://example.com/photos/3/square.jpg",
+                attribution: "(c) Olive Observer, all rights reserved",
+                license_code: null,
+            },
+        ],
+    };
+
+    const licenseButton = () => screen.findByRole("button", {name: "Photo license"});
+
+    it.each(["Quiz", "Browse"] as const)("credits the photo on screen in %s mode when clicked", async (mode) => {
+        stubApi({observations: () => observationsResponse([licensedRobin])});
+        const user = userEvent.setup();
+        await startWorldwide(user, mode);
+        // Tapped, since a mouse would also hover
+        const tapLicense = async () => user.pointer({keys: "[TouchA]", target: await licenseButton()});
+
+        await licenseButton();
+        expect(screen.queryByText(/rights reserved/)).not.toBeInTheDocument();
+
+        await tapLicense();
+        const details = screen.getByText(/^© Olive Observer, some rights reserved/);
+        expect(details).toHaveTextContent(/@observer on iNaturalist$/);
+        expect(within(details).getByRole("link", {name: "CC BY-NC"})).toHaveAttribute(
+            "href",
+            "https://creativecommons.org/licenses/by-nc/4.0/",
+        );
+        expect(within(details).getByRole("link", {name: "@observer"})).toHaveAttribute(
+            "href",
+            "https://www.inaturalist.org/people/observer",
+        );
+        await tapLicense();
+        expect(screen.queryByText(/rights reserved/)).not.toBeInTheDocument();
+
+        await user.click(screen.getByRole("button", {name: "Next photo"}));
+        await tapLicense();
+        expect(screen.getByText(/^Olive Observer, no rights reserved/)).toBeInTheDocument();
+        expect(screen.getByRole("link", {name: "CC0"})).toHaveAttribute(
+            "href",
+            "https://creativecommons.org/publicdomain/zero/1.0/",
+        );
+
+        // Clicking elsewhere closes the details
+        await user.click(screen.getByRole("button", {name: "Previous photo"}));
+        expect(screen.queryByText(/rights reserved/)).not.toBeInTheDocument();
+    });
+
+    it("leaves out photos with all rights reserved, and observations with no others", async () => {
+        const unlicensedJay = {...blueJay, photos: [{...blueJay.photos[0], license_code: null}]};
+        const api = stubApi({observations: () => observationsResponse([unlicensedJay, licensedRobin])});
+        const user = userEvent.setup();
+        await startWorldwide(user, "Browse");
+
+        expect(await screen.findByRole("heading", {name: "American Robin"})).toBeInTheDocument();
+        expect(screen.queryByRole("heading", {name: "Blue Jay"})).not.toBeInTheDocument();
+        expect(api.lastObservationsQuery()?.get("photo_licensed")).toBe("true");
+
+        // The third photo isn't licensed
+        await user.click(screen.getByRole("button", {name: "Next photo"}));
+        expect(screen.queryByRole("button", {name: "Next photo"})).not.toBeInTheDocument();
+    });
+
+    it("shows the details while hovering", async () => {
+        stubApi({observations: () => observationsResponse([licensedRobin])});
+        const user = userEvent.setup();
+        await startWorldwide(user);
+
+        await user.hover(await licenseButton());
+        const link = screen.getByRole("link", {name: /CC BY-NC/});
+        // Moving onto the link. Sent directly as user-event leaves out relatedTarget, which browsers set.
+        fireEvent.pointerOut(await licenseButton(), {relatedTarget: link, pointerType: "mouse"});
+        expect(link).toBeInTheDocument();
+
+        await user.unhover(await licenseButton());
+        expect(screen.queryByText(/rights reserved/)).not.toBeInTheDocument();
+    });
+});
+
 describe("browse", () => {
     it.each(["Quiz", "Browse"] as const)("can't switch modes after starting in %s mode", async (mode) => {
         stubApi();

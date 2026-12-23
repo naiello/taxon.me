@@ -25,7 +25,8 @@ export function BrowseCard({observation, showMap, onShowMapChange}: Props) {
             style={{height: `calc(100dvh - ${HEADER_HEIGHT_PX}px)`, scrollSnapAlign: "start"}}
         >
             <div className="flex-1 min-h-0 relative lg:absolute lg:inset-0">
-                <PhotoCarousel photos={observation.photos} />
+                {/* On desktop, the license goes in the gap below the map */}
+                <PhotoCarousel photos={observation.photos} licenseClassName="bottom-3 right-3 lg:bottom-7" />
             </div>
 
             {/* Map overlay — desktop only */}
@@ -42,7 +43,7 @@ export function BrowseCard({observation, showMap, onShowMapChange}: Props) {
 
             {/* Info panel — below photo on mobile, overlay on desktop */}
             <div
-                className="shrink-0 overflow-y-auto bg-neutral-900 px-4 py-3 pb-6 lg:pb-8 lg:overflow-y-visible lg:absolute lg:bottom-0 lg:left-0 lg:right-0 lg:bg-transparent lg:bg-gradient-to-t lg:from-black/80 lg:via-black/40 lg:to-transparent lg:pt-16"
+                className="shrink-0 overflow-y-auto bg-neutral-900 px-4 py-3 pb-6 lg:pr-14 lg:pb-8 lg:overflow-y-visible lg:absolute lg:bottom-0 lg:left-0 lg:right-0 lg:bg-transparent lg:bg-gradient-to-t lg:from-black/80 lg:via-black/40 lg:to-transparent lg:pt-16"
                 style={{maxHeight: "40dvh"}}
             >
                 <div className="flex gap-3 items-end">
