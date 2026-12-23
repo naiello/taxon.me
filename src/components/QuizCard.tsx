@@ -5,7 +5,7 @@ import {HINT_HIGHLIGHT_CLASS, OUTCOME_LABELS} from "../constants";
 import {useHints} from "../hooks/useHints";
 import {isDesktop} from "../lib/media";
 import {hasName} from "../lib/taxon";
-import type {GuessRoundOutcome, Observation, TaxonSummary} from "../types";
+import type {Guess, GuessRoundOutcome, Observation, QuizRound, TaxonSummary} from "../types";
 import {ExternalLink} from "./ExternalLink";
 import {HintTooltip} from "./HintTooltip";
 import {ObservationMap} from "./ObservationMap";
@@ -15,17 +15,15 @@ import {TaxonAutocomplete} from "./TaxonAutocomplete";
 import {TaxonLineage} from "./TaxonLineage";
 import {ChevronDownIcon, EmptyCircleIcon, OutcomeIcon} from "./icons";
 
-type Guess =
-    | {result: "correct"; label: string}
-    // A guess typed without picking a suggestion has no taxonIds until they're looked up
-    | {result: "incorrect"; label: string; taxonIds: number[]}
-    // A guess of one of the taxon's ancestors; ancestorIndex is its position in ancestor_ids
-    | {result: "partial"; label: string; taxonId: number; ancestorIndex: number};
-
 interface Props {
     observation: Observation;
     /** The group observations are filtered to, which the player already knows the answer belongs to */
     filterTaxonId?: number;
+    round: QuizRound;
+    onRoundChange: (update: (prev: QuizRound) => QuizRound) => void;
+    /** Holds back this card's hints while one is open elsewhere on the page */
+    hintsPaused: boolean;
+    onGuess: () => void;
     onOutcome: (outcome: GuessRoundOutcome) => void;
     onNext: () => void;
 }
@@ -40,10 +38,16 @@ const OUTCOME_BADGE_CLASSES: Record<GuessRoundOutcome, string> = {
     skipped: "bg-yellow-900/70 text-yellow-400",
 };
 
-export function QuizCard({observation, filterTaxonId, onOutcome, onNext}: Props) {
-    const [guesses, setGuesses] = useState<Guess[]>([]);
-    /** Set once the round is over */
-    const [outcome, setOutcome] = useState<GuessRoundOutcome | null>(null);
+export function QuizCard({
+    observation,
+    filterTaxonId,
+    round: {guesses, outcome},
+    onRoundChange,
+    hintsPaused,
+    onGuess,
+    onOutcome,
+    onNext,
+}: Props) {
     const [historyExpanded, setHistoryExpanded] = useState(false);
     const [showMap, setShowMap] = useState(isDesktop);
     const guessInputRef = useRef<HTMLInputElement>(null);
@@ -65,14 +69,17 @@ export function QuizCard({observation, filterTaxonId, onOutcome, onNext}: Props)
             const matches = (await searchTaxa(guess.label)).filter((t) => hasName(t, guess.label));
             // Never rule out the answer's own lineage, whose names are missing if its ancestors failed to load
             const taxonIds = matches.map((t) => t.id).filter((id) => !taxon.ancestor_ids?.includes(id));
-            setGuesses((prev) => prev.map((g) => (g === guess ? {...guess, result: "incorrect", taxonIds} : g)));
+            onRoundChange((prev) => ({
+                ...prev,
+                guesses: prev.guesses.map((g) => (g === guess ? {...guess, result: "incorrect", taxonIds} : g)),
+            }));
         } catch {
             // The guess is still matched by name
         }
     };
 
     const finish = (result: GuessRoundOutcome) => {
-        setOutcome(result);
+        onRoundChange((prev) => ({...prev, outcome: result}));
         onOutcome(result);
     };
 
@@ -92,9 +99,10 @@ export function QuizCard({observation, filterTaxonId, onOutcome, onNext}: Props)
 
         // The player has moved on from any open hint. This also makes way for the one about partial guesses.
         dismissHint();
+        onGuess();
 
         const newGuesses = [...guesses, guess];
-        setGuesses(newGuesses);
+        onRoundChange((prev) => ({...prev, guesses: newGuesses}));
         if (guess.result === "correct") {
             finish("correct");
         } else if (newGuesses.length >= MAX_GUESSES) {
@@ -118,11 +126,15 @@ export function QuizCard({observation, filterTaxonId, onOutcome, onNext}: Props)
             : filterTaxonId;
 
     const guessing = outcome === null;
-    const {activeHint, dismissHint} = useHints([
-        ...(guessing ? (["guess"] as const) : []),
-        ...(guessing && mostSpecificPartial ? (["partial"] as const) : []),
-        ...(observation.photos.length > 1 ? (["photos"] as const) : []),
-    ]);
+    const {activeHint, dismissHint} = useHints(
+        hintsPaused
+            ? []
+            : [
+                  ...(guessing ? (["guess"] as const) : []),
+                  ...(guessing && mostSpecificPartial ? (["partial"] as const) : []),
+                  ...(observation.photos.length > 1 ? (["photos"] as const) : []),
+              ],
+    );
 
     return (
         <div className="h-full flex flex-col lg:flex-row">

@@ -59,6 +59,9 @@ export function TaxonAutocomplete({
         (taxon) => taxon.id !== withinTaxonId && !wrongGuesses.some((guess) => isRuledOut(taxon, guess)),
     );
     const wrongCount = wrongGuesses.length;
+    // Only flash for new guesses, not ones already made when returning to a question
+    const flashedWrongCount = useRef(wrongCount);
+    const flashedPartialCount = useRef(partialCount);
 
     const triggerFlash = (cls: string) => {
         setFlashClass(cls);
@@ -67,17 +70,19 @@ export function TaxonAutocomplete({
     };
 
     useEffect(() => {
-        if (wrongCount === 0) {
+        if (wrongCount === flashedWrongCount.current) {
             return;
         }
+        flashedWrongCount.current = wrongCount;
         // eslint-disable-next-line react-hooks/set-state-in-effect
         return triggerFlash("flash-red");
     }, [wrongCount]);
 
     useEffect(() => {
-        if (partialCount === 0) {
+        if (partialCount === flashedPartialCount.current) {
             return;
         }
+        flashedPartialCount.current = partialCount;
         // eslint-disable-next-line react-hooks/set-state-in-effect
         return triggerFlash("flash-blue");
     }, [partialCount]);

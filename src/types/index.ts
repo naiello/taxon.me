@@ -22,6 +22,20 @@ export interface Taxon extends TaxonSummary {
 export type GuessRoundOutcome = "correct" | "partial" | "incorrect" | "skipped";
 export type GuessResult = Exclude<GuessRoundOutcome, "skipped">;
 export type Score = Record<GuessRoundOutcome, number>;
+export type Guess =
+    | {result: "correct"; label: string}
+    // A guess typed without picking a suggestion has no taxonIds until they're looked up
+    | {result: "incorrect"; label: string; taxonIds: number[]}
+    // A guess of one of the taxon's ancestors; ancestorIndex is its position in ancestor_ids
+    | {result: "partial"; label: string; taxonId: number; ancestorIndex: number};
+
+/** The player's progress on one quiz question */
+export interface QuizRound {
+    guesses: Guess[];
+    /** Set once the round is over */
+    outcome: GuessRoundOutcome | null;
+}
+
 export type AppMode = "browse" | "quiz";
 
 export interface ObservationUser {

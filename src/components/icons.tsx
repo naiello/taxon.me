@@ -82,6 +82,31 @@ export function ChevronDownIcon(props: IconProps) {
     );
 }
 
+export function ChevronLeftIcon(props: IconProps) {
+    return (
+        <StrokeIcon {...props}>
+            <polyline points="15 6 9 12 15 18" />
+        </StrokeIcon>
+    );
+}
+
+export function ChevronRightIcon(props: IconProps) {
+    return (
+        <StrokeIcon {...props}>
+            <polyline points="9 6 15 12 9 18" />
+        </StrokeIcon>
+    );
+}
+
+export function SkipToEndIcon(props: IconProps) {
+    return (
+        <StrokeIcon {...props}>
+            <polyline points="6 6 12 12 6 18" />
+            <line x1="17" y1="6" x2="17" y2="18" />
+        </StrokeIcon>
+    );
+}
+
 export function PinIcon({size = 16, className}: IconProps) {
     return (
         <svg

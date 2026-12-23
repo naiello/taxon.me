@@ -1,7 +1,15 @@
 const STORAGE_KEY = "taxon.me:seen-hints:v1";
 
 /** A tip that's shown to each player once, the first time it's relevant */
-export type HintId = "guess" | "photos" | "partial" | "map-circle" | "map-radius" | "map-rectangle";
+export type HintId =
+    | "guess"
+    | "photos"
+    | "partial"
+    | "quiz-back"
+    | "quiz-forward"
+    | "map-circle"
+    | "map-radius"
+    | "map-rectangle";
 
 /** Keeps hints from repeating until the page is reloaded when storage is unavailable */
 const seenWithoutStorage = new Set<HintId>();

@@ -1,17 +1,19 @@
 import {Fragment, type ReactNode, useCallback, useEffect, useRef, useState} from "react";
 
 import {userUrl} from "../api/inaturalist";
+import {useHints} from "../hooks/useHints";
 import {useObservations} from "../hooks/useObservations";
 import {isDesktop} from "../lib/media";
 import {clearSavedGame, hasResults, loadSavedGame, saveGame} from "../lib/savedGame";
 import {describeFilters, describeSearchArea} from "../lib/search";
 import {MIN_CARDS_BETWEEN_REPEATS, hasEarlyRepeat} from "../lib/spacing";
 import {speciesId} from "../lib/taxon";
-import type {AppMode, GuessRoundOutcome, SavedGame, Score, SearchParams} from "../types";
+import type {AppMode, GuessRoundOutcome, QuizRound, SavedGame, Score, SearchParams} from "../types";
 import {AboutButton, AboutModal} from "./AboutModal";
 import {BrowseCard} from "./BrowseCard";
 import {ExternalLink} from "./ExternalLink";
 import {QuizCard} from "./QuizCard";
+import {QuizNavigation} from "./QuizNavigation";
 import {ScoreSummary} from "./ScoreSummary";
 
 /** Start fetching the next page when fewer than this many observations remain */
@@ -23,6 +25,7 @@ const PREFETCH_THRESHOLD = 5;
 const MAX_UNSEEN_FOR_VARIETY = 300;
 
 const EMPTY_SCORE: Score = {correct: 0, partial: 0, incorrect: 0, skipped: 0};
+const NEW_ROUND: QuizRound = {guesses: [], outcome: null};
 
 function CenteredMessage({className = "text-neutral-500", children}: {className?: string; children: ReactNode}) {
     return <div className={`h-full flex items-center justify-center px-4 text-center ${className}`}>{children}</div>;
@@ -37,13 +40,18 @@ interface Props {
 }
 
 export function ObservationFeed({searchParams, mode, resumedGame, onBack}: Props) {
+    /** The question on screen, which is an earlier one than the current question if the player has gone back */
     const [quizIndex, setQuizIndex] = useState(0);
+    /** Progress on each question, by its index in `observations` */
+    const [rounds, setRounds] = useState<Record<number, QuizRound>>({});
     const [score, setScore] = useState(resumedGame?.score ?? EMPTY_SCORE);
     /** How many of `observations`, from the start, have been shown */
     const [seenCount, setSeenCount] = useState(1);
     const [showAbout, setShowAbout] = useState(false);
     const [showBrowseMap, setShowBrowseMap] = useState(isDesktop);
     const quizMode = mode === "quiz";
+    /** The furthest question reached. Past the end of `observations` when waiting for more or when none are left. */
+    const currentQuizIndex = seenCount - 1;
 
     // While browsing, the card after the last seen one can already be partly scrolled into view, so keep it in place too
     const fixedCount = quizMode ? seenCount : seenCount + 1;
@@ -55,7 +63,7 @@ export function ObservationFeed({searchParams, mode, resumedGame, onBack}: Props
             const needsVariety =
                 observations.length - seenCount < MAX_UNSEEN_FOR_VARIETY &&
                 hasEarlyRepeat(observations, seenCount, PREFETCH_THRESHOLD, resumedGame?.recentSpeciesIds);
-            if (observations.length - quizIndex <= PREFETCH_THRESHOLD || needsVariety) {
+            if (observations.length - currentQuizIndex <= PREFETCH_THRESHOLD || needsVariety) {
                 loadMore();
             }
             return;
@@ -68,7 +76,7 @@ export function ObservationFeed({searchParams, mode, resumedGame, onBack}: Props
         if (cardsFromEnd < PREFETCH_THRESHOLD) {
             loadMore();
         }
-    }, [quizMode, quizIndex, seenCount, observations, loadMore, resumedGame]);
+    }, [quizMode, currentQuizIndex, seenCount, observations, loadMore, resumedGame]);
 
     // After each load, check again in case client-side filtering left too few observations
     useEffect(() => {
@@ -90,14 +98,38 @@ export function ObservationFeed({searchParams, mode, resumedGame, onBack}: Props
         setScore((prev) => ({...prev, [outcome]: prev[outcome] + 1}));
     }, []);
 
+    const updateRound = (index: number, update: (prev: QuizRound) => QuizRound) => {
+        setRounds((prev) => ({...prev, [index]: update(prev[index] ?? NEW_ROUND)}));
+    };
+
     const handleNext = () => {
+        dismissHint();
         const next = quizIndex + 1;
         setQuizIndex(next);
         setSeenCount((prev) => Math.max(prev, next + 1));
     };
 
     const quizObs = observations[quizIndex];
-    const quizEnded = quizIndex >= observations.length && !hasMore && !loading;
+    const viewingEarlier = quizIndex < currentQuizIndex;
+    // Stays true while looking back, so that a finished game isn't saved again
+    const quizEnded = currentQuizIndex >= observations.length && !hasMore && !loading;
+
+    const {activeHint, dismissHint} = useHints(
+        !quizMode || error || !quizObs ? [] : viewingEarlier ? ["quiz-forward"] : quizIndex > 0 ? ["quiz-back"] : [],
+    );
+
+    const handlePrevious = () => {
+        // Going back several questions in a row shouldn't close the hint about going forward
+        if (activeHint === "quiz-back") {
+            dismissHint();
+        }
+        setQuizIndex(quizIndex - 1);
+    };
+
+    const handleSkipToCurrent = () => {
+        dismissHint();
+        setQuizIndex(currentQuizIndex);
+    };
 
     // Save as the game progresses rather than on leaving, so it also survives the page being closed or reloaded
     useEffect(() => {
@@ -136,7 +168,7 @@ export function ObservationFeed({searchParams, mode, resumedGame, onBack}: Props
     return (
         <div className="h-full flex flex-col">
             {/* Header */}
-            <div className="flex items-center gap-4 px-4 py-3 bg-neutral-900/90 backdrop-blur-sm z-10 shrink-0">
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-1 px-4 py-3 bg-neutral-900/90 backdrop-blur-sm z-10 shrink-0">
                 <button
                     onClick={onBack}
                     className="text-neutral-400 hover:text-white transition-colors cursor-pointer text-2xl leading-none"
@@ -167,10 +199,24 @@ export function ObservationFeed({searchParams, mode, resumedGame, onBack}: Props
                             ))}
                         </span>
                     )}
-                    {quizMode && <ScoreSummary score={score} className="flex sm:hidden" />}
                 </div>
                 {quizMode && <ScoreSummary score={score} className="hidden sm:flex" />}
+                {quizMode && !error && (
+                    <QuizNavigation
+                        canGoBack={quizIndex > 0}
+                        canGoForward={viewingEarlier}
+                        onBack={handlePrevious}
+                        onForward={handleNext}
+                        onSkipToCurrent={handleSkipToCurrent}
+                        activeHint={
+                            activeHint === "quiz-back" ? "back" : activeHint === "quiz-forward" ? "forward" : null
+                        }
+                        onDismissHint={dismissHint}
+                    />
+                )}
                 <AboutButton onClick={() => setShowAbout(true)} className="shrink-0" />
+                {/* On its own row on phones, where there's no room beside the buttons */}
+                {quizMode && <ScoreSummary score={score} className="flex basis-full sm:hidden" />}
             </div>
 
             {showAbout && <AboutModal onClose={() => setShowAbout(false)} />}
@@ -179,13 +225,17 @@ export function ObservationFeed({searchParams, mode, resumedGame, onBack}: Props
                 <CenteredMessage className="text-red-400">{error}</CenteredMessage>
             ) : quizMode ? (
                 <div className="flex-1 overflow-hidden">
-                    {quizEnded ? (
+                    {quizEnded && !viewingEarlier ? (
                         <CenteredMessage>No more observations</CenteredMessage>
                     ) : quizObs ? (
                         <QuizCard
-                            key={quizObs.id}
+                            key={quizIndex}
                             observation={quizObs}
                             filterTaxonId={searchParams.taxon_id}
+                            round={rounds[quizIndex] ?? NEW_ROUND}
+                            onRoundChange={(update) => updateRound(quizIndex, update)}
+                            hintsPaused={activeHint !== null}
+                            onGuess={dismissHint}
                             onOutcome={handleOutcome}
                             onNext={handleNext}
                         />

@@ -176,6 +176,102 @@ describe("quiz", () => {
     });
 });
 
+describe("looking back through a quiz", () => {
+    const button = (name: string) => screen.getByRole("button", {name});
+    const back = () => button("Previous question");
+    const forward = () => button("Next question");
+    const skipToCurrent = () => button("Skip to current question");
+    const answer = () => screen.getByRole("heading", {level: 3}).textContent;
+
+    async function skipQuestion(user: UserEvent) {
+        await user.click(await screen.findByRole("button", {name: "Skip"}));
+        const name = answer();
+        await user.click(button("Next"));
+        return name;
+    }
+
+    it("goes back to answered questions, and forward to the current one with its guesses", async () => {
+        const secondRobin = {...robin, id: 201};
+        stubApi({observations: () => observationsResponse([robin, blueJay, secondRobin])});
+        const user = userEvent.setup();
+        await startWorldwide(user);
+        await screen.findByPlaceholderText("Guess the species...");
+        expect(back()).toBeDisabled();
+        expect(forward()).toBeDisabled();
+        expect(skipToCurrent()).toBeDisabled();
+
+        await guess(user, "first wrong guess");
+        const first = await skipQuestion(user);
+        const second = await skipQuestion(user);
+        await guess(user, "third wrong guess");
+        expect(back()).toBeEnabled();
+        expect(forward()).toBeDisabled();
+        expect(skipToCurrent()).toBeDisabled();
+
+        await user.click(back());
+        expect(answer()).toBe(second);
+        await user.click(back());
+        expect(answer()).toBe(first);
+        expect(screen.getByText("Skipped")).toBeInTheDocument();
+        expect(screen.getByText("first wrong guess")).toBeInTheDocument();
+        expect(back()).toBeDisabled();
+
+        await user.click(forward());
+        expect(answer()).toBe(second);
+        expect(screen.queryByText("first wrong guess")).not.toBeInTheDocument();
+        await user.click(forward());
+        expect(screen.getByPlaceholderText("Guess the species...")).toBeInTheDocument();
+        expect(screen.getByText("third wrong guess")).toBeInTheDocument();
+        expect(forward()).toBeDisabled();
+
+        await user.click(back());
+        await user.click(back());
+        await user.click(skipToCurrent());
+        expect(screen.getByText("third wrong guess")).toBeInTheDocument();
+        expect(skipToCurrent()).toBeDisabled();
+
+        // Looking back doesn't affect the score
+        for (const tally of screen.getAllByTitle("Skipped")) {
+            expect(tally).toHaveTextContent("2");
+        }
+    });
+
+    it("can look back from the end without the finished game being saved again", async () => {
+        stubApi();
+        const user = userEvent.setup();
+        await startWorldwide(user);
+        await skipQuestion(user);
+        expect(screen.getByText("No more observations")).toBeInTheDocument();
+
+        await user.click(back());
+        expect(answer()).toBe("American Robin");
+        await user.click(button("←"));
+
+        expect(screen.queryByRole("region", {name: "Resume quiz"})).not.toBeInTheDocument();
+    });
+
+    it("explains each direction the first time it can be used", async () => {
+        const secondRobin = {...robin, id: 201};
+        stubApi({observations: () => observationsResponse([robin, blueJay, secondRobin])});
+        const user = userEvent.setup();
+        const hint = () => screen.queryByRole("status", {name: "Hint"});
+        await startWorldwide(user);
+
+        await skipQuestion(user);
+        expect(hint()).toHaveTextContent(/go back to previous questions/);
+        await user.click(back());
+        expect(hint()).toHaveTextContent(/skip back to the current one/);
+        await user.click(forward());
+        expect(hint()).not.toBeInTheDocument();
+
+        // Neither comes back
+        await skipQuestion(user);
+        expect(hint()).not.toBeInTheDocument();
+        await user.click(back());
+        expect(hint()).not.toBeInTheDocument();
+    });
+});
+
 describe("hints", () => {
     const GUESS_HINT = /guess the species in 5 guesses/;
     const PHOTOS_HINT = /more than one photo/;
