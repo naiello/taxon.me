@@ -3,7 +3,16 @@ import userEvent, {type UserEvent} from "@testing-library/user-event";
 import {describe, expect, it} from "vitest";
 
 import App from "./App";
-import {blueJay, deadRobin, observationsResponse, robin, stubApi, unidentified} from "./test/fakeApi";
+import {
+    blueJay,
+    cyanocitta,
+    deadRobin,
+    observationsResponse,
+    robin,
+    stubApi,
+    turdus,
+    unidentified,
+} from "./test/fakeApi";
 
 async function startWorldwide(user: UserEvent, mode: "Quiz" | "Browse" = "Quiz") {
     render(<App />);
@@ -61,6 +70,41 @@ describe("quiz", () => {
 
         expect(screen.getByText("Incorrect")).toBeInTheDocument();
         expect(screen.getByRole("heading", {name: "American Robin"})).toBeInTheDocument();
+    });
+
+    it.each([
+        {how: "picked from the suggestions", pick: true},
+        {how: "typed in full", pick: false},
+    ])("leaves out a wrong guess $how, and its sub-taxa, from later suggestions", async ({pick}) => {
+        stubApi({"taxa/autocomplete": () => ({results: [robin.taxon, cyanocitta, blueJay.taxon]})});
+        const user = userEvent.setup();
+        await startWorldwide(user);
+
+        const input = await screen.findByPlaceholderText("Guess the species...");
+        if (pick) {
+            await user.type(input, "crested");
+            await user.click(await screen.findByRole("button", {name: /Crested Jays/}));
+            await user.click(screen.getByRole("button", {name: "Guess"}));
+        } else {
+            await guess(user, "crested jays");
+        }
+
+        await user.type(input, "b");
+        expect(await screen.findByRole("button", {name: /American Robin/})).toBeInTheDocument();
+        expect(screen.queryByRole("button", {name: /Crested Jays/})).not.toBeInTheDocument();
+        expect(screen.queryByRole("button", {name: /Blue Jay/})).not.toBeInTheDocument();
+    });
+
+    it("leaves out a correct ancestor but keeps its sub-taxa, which include the answer", async () => {
+        stubApi({"taxa/autocomplete": () => ({results: [turdus, robin.taxon]})});
+        const user = userEvent.setup();
+        await startWorldwide(user);
+
+        await guess(user, "Turdus");
+        await user.type(screen.getByPlaceholderText("Guess the species..."), "t");
+
+        expect(await screen.findByRole("button", {name: /American Robin/})).toBeInTheDocument();
+        expect(screen.queryByRole("button", {name: /True Thrushes/})).not.toBeInTheDocument();
     });
 
     it("moves through each observation until there are none left", async () => {

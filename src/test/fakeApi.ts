@@ -4,7 +4,15 @@ import {vi} from "vitest";
 
 const animalia = {id: 1, name: "Animalia", preferred_common_name: "Animals", rank: "kingdom"};
 const aves = {id: 3, name: "Aves", preferred_common_name: "Birds", rank: "class"};
-const turdus = {id: 12716, name: "Turdus", preferred_common_name: "True Thrushes", rank: "genus"};
+export const turdus = {id: 12716, name: "Turdus", preferred_common_name: "True Thrushes", rank: "genus"};
+
+export const cyanocitta = {
+    id: 8228,
+    name: "Cyanocitta",
+    preferred_common_name: "Crested Jays",
+    rank: "genus",
+    ancestor_ids: [animalia.id, aves.id, 8228],
+};
 
 const robinTaxon = {
     id: 12727,
@@ -18,7 +26,7 @@ const blueJayTaxon = {
     name: "Cyanocitta cristata",
     preferred_common_name: "Blue Jay",
     rank: "species",
-    ancestor_ids: [animalia.id, aves.id, 8229],
+    ancestor_ids: [animalia.id, aves.id, cyanocitta.id, 8229],
 };
 
 function observation(id: number, taxon: object | undefined, extra: object = {}) {
@@ -54,7 +62,7 @@ export function observationsResponse(observations: object[]) {
 
 const defaultRoutes: Record<string, Route> = {
     observations: () => observationsResponse([robin]),
-    taxa: () => ({results: [animalia, aves, turdus, robinTaxon, blueJayTaxon]}),
+    taxa: () => ({results: [animalia, aves, turdus, cyanocitta, robinTaxon, blueJayTaxon]}),
     "taxa/autocomplete": () => ({results: []}),
     "places/autocomplete": () => ({results: [yosemite]}),
     "users/autocomplete": () => ({results: [kueda]}),

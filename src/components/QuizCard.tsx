@@ -1,8 +1,9 @@
 import {useState} from "react";
 
-import {observationUrl, taxonUrl} from "../api/inaturalist";
+import {observationUrl, searchTaxa, taxonUrl} from "../api/inaturalist";
 import {OUTCOME_LABELS} from "../constants";
 import {isDesktop} from "../lib/media";
+import {hasName} from "../lib/taxon";
 import type {GuessRoundOutcome, Observation, TaxonSummary} from "../types";
 import {ExternalLink} from "./ExternalLink";
 import {ObservationMap} from "./ObservationMap";
@@ -13,7 +14,9 @@ import {TaxonLineage} from "./TaxonLineage";
 import {ChevronDownIcon, EmptyCircleIcon, OutcomeIcon} from "./icons";
 
 type Guess =
-    | {result: "correct" | "incorrect"; label: string}
+    | {result: "correct"; label: string}
+    // A guess typed without picking a suggestion has no taxonIds until they're looked up
+    | {result: "incorrect"; label: string; taxonIds: number[]}
     // A guess of one of the taxon's ancestors; ancestorIndex is its position in ancestor_ids
     | {result: "partial"; label: string; taxonId: number; ancestorIndex: number};
 
@@ -46,12 +49,19 @@ export function QuizCard({observation, onOutcome, onNext}: Props) {
     const acceptableIds = new Set([taxon.id, ...ancestors.filter((t) => t.rank === "species").map((t) => t.id)]);
 
     const resolveTaxon = (rawText: string): TaxonSummary | null => {
-        const guess = rawText.toLowerCase().trim();
-        return (
-            [taxon, ...ancestors].find(
-                (t) => t.name.toLowerCase() === guess || t.preferred_common_name?.toLowerCase() === guess,
-            ) ?? null
-        );
+        return [taxon, ...ancestors].find((t) => hasName(t, rawText)) ?? null;
+    };
+
+    /** Finds the taxa a typed guess refers to, so their descendants can be left out of the suggestions */
+    const lookUpTaxonIds = async (guess: Guess) => {
+        try {
+            const matches = (await searchTaxa(guess.label)).filter((t) => hasName(t, guess.label));
+            // Never rule out the answer's own lineage, whose names are missing if its ancestors failed to load
+            const taxonIds = matches.map((t) => t.id).filter((id) => !taxon.ancestor_ids?.includes(id));
+            setGuesses((prev) => prev.map((g) => (g === guess ? {...guess, result: "incorrect", taxonIds} : g)));
+        } catch {
+            // The guess is still matched by name
+        }
     };
 
     const finish = (result: GuessRoundOutcome) => {
@@ -70,7 +80,7 @@ export function QuizCard({observation, onOutcome, onNext}: Props) {
         } else if (resolved && ancestorIndex !== -1) {
             guess = {result: "partial", label, taxonId: resolved.id, ancestorIndex};
         } else {
-            guess = {result: "incorrect", label};
+            guess = {result: "incorrect", label, taxonIds: resolved ? [resolved.id] : []};
         }
 
         const newGuesses = [...guesses, guess];
@@ -79,6 +89,8 @@ export function QuizCard({observation, onOutcome, onNext}: Props) {
             finish("correct");
         } else if (newGuesses.length >= MAX_GUESSES) {
             finish(newGuesses.some((g) => g.result === "partial") ? "partial" : "incorrect");
+        } else if (guess.result === "incorrect" && !resolved) {
+            void lookUpTaxonIds(guess);
         }
     };
 
@@ -102,7 +114,7 @@ export function QuizCard({observation, onOutcome, onNext}: Props) {
                         <TaxonAutocomplete
                             onSubmit={checkGuess}
                             onSkip={() => finish("skipped")}
-                            wrongCount={guesses.filter((g) => g.result === "incorrect").length}
+                            wrongGuesses={guesses.filter((g) => g.result === "incorrect")}
                             partialCount={partialGuesses.length}
                             partialTaxonId={mostSpecificPartial?.taxonId}
                         />

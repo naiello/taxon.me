@@ -29,6 +29,7 @@ interface ApiTaxonResult {
     name: string;
     preferred_common_name?: string;
     rank?: string;
+    ancestor_ids?: number[];
 }
 
 interface ApiUserResult {
@@ -44,14 +45,10 @@ interface ApiAnnotation {
     controlled_value_id?: number;
 }
 
-interface ApiObservationTaxon extends ApiTaxonResult {
-    ancestor_ids?: number[];
-}
-
 interface ApiObservationResult {
     id: number;
     photos?: {id: number; url: string; attribution?: string}[];
-    taxon?: ApiObservationTaxon;
+    taxon?: ApiTaxonResult;
     user?: {login: string; name?: string | null};
     place_guess?: string;
     location?: string;
@@ -61,7 +58,7 @@ interface ApiObservationResult {
     annotations?: ApiAnnotation[];
 }
 
-type ApiObservationWithTaxon = ApiObservationResult & {taxon: ApiObservationTaxon};
+type ApiObservationWithTaxon = ApiObservationResult & {taxon: ApiTaxonResult};
 
 interface FetchObservationsResult {
     observations: Observation[];
@@ -204,7 +201,13 @@ async function fetchTaxaByIds(ids: number[]): Promise<Map<number, TaxonSummary>>
 }
 
 function mapTaxon(t: ApiTaxonResult): TaxonSummary {
-    return {id: t.id, name: t.name, rank: t.rank ?? "", preferred_common_name: t.preferred_common_name};
+    return {
+        id: t.id,
+        name: t.name,
+        rank: t.rank ?? "",
+        preferred_common_name: t.preferred_common_name,
+        ancestor_ids: t.ancestor_ids,
+    };
 }
 
 function mapObservation(raw: ApiObservationWithTaxon, taxaById: Map<number, TaxonSummary>): Observation {
@@ -214,7 +217,6 @@ function mapObservation(raw: ApiObservationWithTaxon, taxaById: Map<number, Taxo
         photos: (raw.photos ?? []).map((p) => ({id: p.id, url: p.url, attribution: p.attribution ?? ""})),
         taxon: {
             ...mapTaxon(raw.taxon),
-            ancestor_ids: ancestorIds,
             ancestors: ancestorIds?.map((id) => taxaById.get(id)).filter((a): a is TaxonSummary => a != null),
         },
         user: raw.user ? {login: raw.user.login, name: raw.user.name ?? undefined} : undefined,

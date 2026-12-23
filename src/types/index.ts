@@ -11,10 +11,11 @@ export interface TaxonSummary {
     name: string;
     rank: string;
     preferred_common_name?: string;
+    /** From the root down to and including the taxon itself */
+    ancestor_ids?: number[];
 }
 
 export interface Taxon extends TaxonSummary {
-    ancestor_ids?: number[];
     ancestors?: TaxonSummary[];
 }
 

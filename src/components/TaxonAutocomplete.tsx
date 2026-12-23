@@ -3,18 +3,34 @@ import {useCallback, useEffect, useRef, useState} from "react";
 import {searchTaxa} from "../api/inaturalist";
 import {useClickOutside} from "../hooks/useClickOutside";
 import {useDebouncedSearch} from "../hooks/useDebouncedSearch";
+import {hasName} from "../lib/taxon";
 import type {TaxonSummary} from "../types";
+
+interface WrongGuess {
+    label: string;
+    /** Empty when it isn't known which taxon was meant */
+    taxonIds: number[];
+}
 
 interface Props {
     onSubmit: (suggestion: TaxonSummary | null, rawText: string) => void;
     onSkip: () => void;
-    wrongCount: number;
+    /** Left out of the suggestions, along with their descendants */
+    wrongGuesses: WrongGuess[];
     partialCount: number;
-    /** Restricts suggestions to descendants of this taxon */
+    /** Restricts suggestions to descendants of this taxon, excluding the taxon itself */
     partialTaxonId?: number;
 }
 
-export function TaxonAutocomplete({onSubmit, onSkip, wrongCount, partialCount, partialTaxonId}: Props) {
+function isRuledOut(taxon: TaxonSummary, guess: WrongGuess): boolean {
+    // Common names aren't unique, so only fall back to names when the exact taxon is unknown
+    if (guess.taxonIds.length === 0) {
+        return hasName(taxon, guess.label);
+    }
+    return guess.taxonIds.some((id) => taxon.id === id || taxon.ancestor_ids?.includes(id));
+}
+
+export function TaxonAutocomplete({onSubmit, onSkip, wrongGuesses, partialCount, partialTaxonId}: Props) {
     const [query, setQuery] = useState("");
     const [open, setOpen] = useState(false);
     const [selected, setSelected] = useState<TaxonSummary | null>(null);
@@ -25,6 +41,10 @@ export function TaxonAutocomplete({onSubmit, onSkip, wrongCount, partialCount, p
     const search = useCallback((q: string) => searchTaxa(q, partialTaxonId), [partialTaxonId]);
     // Once a suggestion is picked, the input holds its label rather than a search query
     const {results} = useDebouncedSearch(selected ? "" : query, search, 250);
+    const suggestions = results.filter(
+        (taxon) => taxon.id !== partialTaxonId && !wrongGuesses.some((guess) => isRuledOut(taxon, guess)),
+    );
+    const wrongCount = wrongGuesses.length;
 
     const triggerFlash = (cls: string) => {
         setFlashClass(cls);
@@ -87,9 +107,9 @@ export function TaxonAutocomplete({onSubmit, onSkip, wrongCount, partialCount, p
                 className={`w-full px-4 py-3 bg-neutral-800 border border-neutral-700 rounded-lg text-white placeholder-neutral-500 focus:outline-none focus:border-neutral-500 text-base mb-2 ${flashClass ?? ""}`}
             />
             {/* Dropdown above the input on mobile, below on desktop */}
-            {open && results.length > 0 && (
+            {open && suggestions.length > 0 && (
                 <div className="absolute bottom-full left-0 right-0 mb-1 lg:bottom-auto lg:top-full lg:mb-0 lg:mt-1 z-[1000] bg-neutral-800 border border-neutral-700 rounded-lg overflow-hidden max-h-64 overflow-y-auto">
-                    {results.map((taxon) => (
+                    {suggestions.map((taxon) => (
                         <button
                             key={taxon.id}
                             onClick={() => handleSelect(taxon)}
