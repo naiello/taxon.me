@@ -24,8 +24,6 @@ type Guess =
 
 interface Props {
     observation: Observation;
-    /** False while the card is kept in the background, e.g. when browsing */
-    visible: boolean;
     /** The group observations are filtered to, which the player already knows the answer belongs to */
     filterTaxonId?: number;
     onOutcome: (outcome: GuessRoundOutcome) => void;
@@ -42,7 +40,7 @@ const OUTCOME_BADGE_CLASSES: Record<GuessRoundOutcome, string> = {
     skipped: "bg-yellow-900/70 text-yellow-400",
 };
 
-export function QuizCard({observation, visible, filterTaxonId, onOutcome, onNext}: Props) {
+export function QuizCard({observation, filterTaxonId, onOutcome, onNext}: Props) {
     const [guesses, setGuesses] = useState<Guess[]>([]);
     /** Set once the round is over */
     const [outcome, setOutcome] = useState<GuessRoundOutcome | null>(null);
@@ -119,11 +117,11 @@ export function QuizCard({observation, visible, filterTaxonId, onOutcome, onNext
             ? mostSpecificPartial.taxonId
             : filterTaxonId;
 
-    const guessing = visible && outcome === null;
+    const guessing = outcome === null;
     const {activeHint, dismissHint} = useHints([
         ...(guessing ? (["guess"] as const) : []),
         ...(guessing && mostSpecificPartial ? (["partial"] as const) : []),
-        ...(visible && observation.photos.length > 1 ? (["photos"] as const) : []),
+        ...(observation.photos.length > 1 ? (["photos"] as const) : []),
     ]);
 
     return (

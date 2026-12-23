@@ -1,4 +1,4 @@
-import {Fragment, type ReactNode, useCallback, useEffect, useEffectEvent, useRef, useState} from "react";
+import {Fragment, type ReactNode, useCallback, useEffect, useRef, useState} from "react";
 
 import {userUrl} from "../api/inaturalist";
 import {useObservations} from "../hooks/useObservations";
@@ -13,7 +13,6 @@ import {BrowseCard} from "./BrowseCard";
 import {ExternalLink} from "./ExternalLink";
 import {QuizCard} from "./QuizCard";
 import {ScoreSummary} from "./ScoreSummary";
-import {SegmentedControl} from "./SegmentedControl";
 
 /** Start fetching the next page when fewer than this many observations remain */
 const PREFETCH_THRESHOLD = 5;
@@ -23,11 +22,6 @@ const PREFETCH_THRESHOLD = 5;
  */
 const MAX_UNSEEN_FOR_VARIETY = 300;
 
-const MODE_OPTIONS = [
-    {value: "quiz", label: "Quiz"},
-    {value: "browse", label: "Browse"},
-] as const;
-
 const EMPTY_SCORE: Score = {correct: 0, partial: 0, incorrect: 0, skipped: 0};
 
 function CenteredMessage({className = "text-neutral-500", children}: {className?: string; children: ReactNode}) {
@@ -36,20 +30,17 @@ function CenteredMessage({className = "text-neutral-500", children}: {className?
 
 interface Props {
     searchParams: SearchParams;
-    initialMode?: AppMode;
+    mode: AppMode;
     /** A saved game to continue, keeping its score and leaving out the observations it already showed */
     resumedGame?: SavedGame;
     onBack: () => void;
 }
 
-export function ObservationFeed({searchParams, initialMode = "quiz", resumedGame, onBack}: Props) {
-    const [mode, setMode] = useState(initialMode);
+export function ObservationFeed({searchParams, mode, resumedGame, onBack}: Props) {
     const [quizIndex, setQuizIndex] = useState(0);
     const [score, setScore] = useState(resumedGame?.score ?? EMPTY_SCORE);
-    /** How many of `observations`, from the start, have been shown in either mode */
+    /** How many of `observations`, from the start, have been shown */
     const [seenCount, setSeenCount] = useState(1);
-    /** Whether quiz mode has been used, as opposed to only browsing */
-    const [quizStarted, setQuizStarted] = useState(initialMode === "quiz");
     const [showAbout, setShowAbout] = useState(false);
     const [showBrowseMap, setShowBrowseMap] = useState(isDesktop);
     const quizMode = mode === "quiz";
@@ -95,31 +86,6 @@ export function ObservationFeed({searchParams, initialMode = "quiz", resumedGame
         loadMoreIfNearEnd();
     };
 
-    const handleModeChange = (next: AppMode) => {
-        // browse -> quiz: start the quiz at the observation currently scrolled into view
-        const el = containerRef.current;
-        if (next === "quiz" && el && el.clientHeight > 0) {
-            setQuizIndex(Math.round(el.scrollTop / el.clientHeight));
-        }
-        if (next === "quiz") {
-            setQuizStarted(true);
-        }
-        setMode(next);
-    };
-
-    // quiz -> browse: scroll the feed to the observation the quiz was on
-    const scrollToQuizIndex = useEffectEvent(() => {
-        const el = containerRef.current;
-        if (el) {
-            el.scrollTop = quizIndex * el.clientHeight;
-        }
-    });
-    useEffect(() => {
-        if (!quizMode) {
-            scrollToQuizIndex();
-        }
-    }, [quizMode]);
-
     const handleOutcome = useCallback((outcome: GuessRoundOutcome) => {
         setScore((prev) => ({...prev, [outcome]: prev[outcome] + 1}));
     }, []);
@@ -135,7 +101,7 @@ export function ObservationFeed({searchParams, initialMode = "quiz", resumedGame
 
     // Save as the game progresses rather than on leaving, so it also survives the page being closed or reloaded
     useEffect(() => {
-        if (!quizStarted || error || (observations.length === 0 && !resumedGame)) {
+        if (!quizMode || error || (observations.length === 0 && !resumedGame)) {
             return;
         }
         if (quizEnded) {
@@ -163,7 +129,7 @@ export function ObservationFeed({searchParams, initialMode = "quiz", resumedGame
             ].slice(-MIN_CARDS_BETWEEN_REPEATS),
             lastPlayedAt: Date.now(),
         });
-    }, [quizStarted, error, quizEnded, observations, seenCount, score, searchParams, resumedGame]);
+    }, [quizMode, error, quizEnded, observations, seenCount, score, searchParams, resumedGame]);
 
     const filters = describeFilters(searchParams);
 
@@ -204,12 +170,6 @@ export function ObservationFeed({searchParams, initialMode = "quiz", resumedGame
                     {quizMode && <ScoreSummary score={score} className="flex sm:hidden" />}
                 </div>
                 {quizMode && <ScoreSummary score={score} className="hidden sm:flex" />}
-                <SegmentedControl
-                    options={MODE_OPTIONS}
-                    value={mode}
-                    onChange={handleModeChange}
-                    className="shrink-0"
-                />
                 <AboutButton onClick={() => setShowAbout(true)} className="shrink-0" />
             </div>
 
@@ -217,56 +177,53 @@ export function ObservationFeed({searchParams, initialMode = "quiz", resumedGame
 
             {error ? (
                 <CenteredMessage className="text-red-400">{error}</CenteredMessage>
+            ) : quizMode ? (
+                <div className="flex-1 overflow-hidden">
+                    {quizEnded ? (
+                        <CenteredMessage>No more observations</CenteredMessage>
+                    ) : quizObs ? (
+                        <QuizCard
+                            key={quizObs.id}
+                            observation={quizObs}
+                            filterTaxonId={searchParams.taxon_id}
+                            onOutcome={handleOutcome}
+                            onNext={handleNext}
+                        />
+                    ) : (
+                        <CenteredMessage>
+                            <div className="animate-pulse">Loading observations...</div>
+                        </CenteredMessage>
+                    )}
+                </div>
             ) : (
-                <>
-                    <div className={`flex-1 overflow-hidden ${quizMode ? "" : "hidden"}`}>
-                        {quizEnded ? (
-                            <CenteredMessage>No more observations</CenteredMessage>
-                        ) : quizObs ? (
-                            <QuizCard
-                                key={quizObs.id}
-                                observation={quizObs}
-                                visible={quizMode}
-                                filterTaxonId={searchParams.taxon_id}
-                                onOutcome={handleOutcome}
-                                onNext={handleNext}
-                            />
-                        ) : (
-                            <CenteredMessage>
-                                <div className="animate-pulse">Loading observations...</div>
-                            </CenteredMessage>
-                        )}
-                    </div>
+                <div
+                    ref={containerRef}
+                    onScroll={handleScroll}
+                    className="flex-1 overflow-y-auto"
+                    style={{scrollSnapType: "y mandatory"}}
+                >
+                    {observations.length === 0 && !loading && !hasMore && (
+                        <CenteredMessage>No observations found</CenteredMessage>
+                    )}
 
-                    <div
-                        ref={containerRef}
-                        onScroll={handleScroll}
-                        className={`flex-1 overflow-y-auto ${quizMode ? "hidden" : ""}`}
-                        style={{scrollSnapType: "y mandatory"}}
-                    >
-                        {observations.length === 0 && !loading && !hasMore && (
-                            <CenteredMessage>No observations found</CenteredMessage>
-                        )}
+                    {observations.map((obs) => (
+                        <BrowseCard
+                            key={obs.id}
+                            observation={obs}
+                            showMap={showBrowseMap}
+                            onShowMapChange={setShowBrowseMap}
+                        />
+                    ))}
 
-                        {observations.map((obs) => (
-                            <BrowseCard
-                                key={obs.id}
-                                observation={obs}
-                                showMap={showBrowseMap}
-                                onShowMapChange={setShowBrowseMap}
-                            />
-                        ))}
-
-                        {loading && (
-                            <div
-                                className="flex items-center justify-center text-neutral-500"
-                                style={{height: observations.length === 0 ? "100%" : "80px"}}
-                            >
-                                <div className="animate-pulse">Loading observations...</div>
-                            </div>
-                        )}
-                    </div>
-                </>
+                    {loading && (
+                        <div
+                            className="flex items-center justify-center text-neutral-500"
+                            style={{height: observations.length === 0 ? "100%" : "80px"}}
+                        >
+                            <div className="animate-pulse">Loading observations...</div>
+                        </div>
+                    )}
+                </div>
             )}
         </div>
     );

@@ -275,20 +275,26 @@ describe("hints", () => {
         expect(hint()).not.toBeInTheDocument();
     });
 
-    it("waits for quiz mode when starting out browsing", async () => {
+    it("doesn't show any while browsing", async () => {
         stubApi();
         const user = userEvent.setup();
         await startWorldwide(user, "Browse");
         await screen.findByRole("heading", {name: "American Robin"});
         expect(hint()).not.toBeInTheDocument();
-
-        await user.click(screen.getByRole("button", {name: "Quiz"}));
-
-        expect(hint()).toHaveTextContent(GUESS_HINT);
     });
 });
 
 describe("browse", () => {
+    it.each(["Quiz", "Browse"] as const)("can't switch modes after starting in %s mode", async (mode) => {
+        stubApi();
+        const user = userEvent.setup();
+        await startWorldwide(user, mode);
+        await screen.findByRole("button", {name: "←"});
+
+        expect(screen.queryByRole("button", {name: "Quiz"})).not.toBeInTheDocument();
+        expect(screen.queryByRole("button", {name: "Browse"})).not.toBeInTheDocument();
+    });
+
     it("shows identified, living organisms and leaves out the rest", async () => {
         stubApi({observations: () => observationsResponse([robin, blueJay, deadRobin, unidentified])});
         const user = userEvent.setup();

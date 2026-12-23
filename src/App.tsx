@@ -6,7 +6,7 @@ import type {AppMode, SavedGame, SearchParams} from "./types";
 
 interface Session {
     searchParams: SearchParams;
-    initialMode: AppMode;
+    mode: AppMode;
     /** The game being continued, if this isn't a new one */
     resumedGame?: SavedGame;
 }
@@ -20,8 +20,8 @@ function App() {
 
     return (
         <LocationPicker
-            onSelect={(searchParams, initialMode) => setSession({searchParams, initialMode})}
-            onResume={(game) => setSession({searchParams: game.searchParams, initialMode: "quiz", resumedGame: game})}
+            onSelect={(searchParams, mode) => setSession({searchParams, mode})}
+            onResume={(game) => setSession({searchParams: game.searchParams, mode: "quiz", resumedGame: game})}
         />
     );
 }
