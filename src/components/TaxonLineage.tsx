@@ -1,9 +1,9 @@
-import type {TaxonAncestor} from "../types";
+import type {TaxonSummary} from "../types";
 
 const KEY_RANKS = new Set(["kingdom", "phylum", "class", "order", "family", "genus"]);
 
 interface Props {
-    ancestors: TaxonAncestor[];
+    ancestors: TaxonSummary[];
     /** If set, only show ancestors up to and including this taxon ID */
     upToId?: number;
     /** If set, this taxon ID is highlighted in blue; all others are gray */

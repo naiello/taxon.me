@@ -1,5 +1,5 @@
 import L from "leaflet";
-import {useEffect, useMemo} from "react";
+import {useEffect} from "react";
 import {Circle, MapContainer, Marker, useMap} from "react-leaflet";
 
 import type {Observation} from "../types";
@@ -8,19 +8,6 @@ import {Basemap} from "./Basemap";
 interface Props {
     observation: Observation;
     className?: string;
-}
-
-function parseLocation(location: string): {lat: number; lng: number} | null {
-    const parts = location.split(",");
-    if (parts.length !== 2) {
-        return null;
-    }
-    const lat = parseFloat(parts[0]);
-    const lng = parseFloat(parts[1]);
-    if (isNaN(lat) || isNaN(lng)) {
-        return null;
-    }
-    return {lat, lng};
 }
 
 const blueDot = L.divIcon({
@@ -62,10 +49,7 @@ function MapBoundsUpdater({center, radius}: {center: {lat: number; lng: number};
 }
 
 export function ObservationMap({observation, className}: Props) {
-    const coords = useMemo(
-        () => (observation.location ? parseLocation(observation.location) : null),
-        [observation.location],
-    );
+    const coords = observation.location;
 
     if (!coords) {
         return null;

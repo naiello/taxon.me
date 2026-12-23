@@ -1,10 +1,15 @@
 import {useEffect, useState} from "react";
 
-import type {GuessResult, GuessRoundOutcome, Observation, PartialGuessRecord, TaxonSuggestion} from "../types";
+import type {GuessResult, GuessRoundOutcome, Observation, TaxonSummary} from "../types";
 import {ObservationMap} from "./ObservationMap";
 import {PhotoCarousel} from "./PhotoCarousel";
 import {TaxonAutocomplete} from "./TaxonAutocomplete";
 import {TaxonLineage} from "./TaxonLineage";
+
+interface PartialGuessRecord {
+    taxon: TaxonSummary;
+    ancestorIndex: number;
+}
 
 type Phase = "guessing" | "done";
 
@@ -44,12 +49,12 @@ export function QuizCard({observation, onOutcome, onNext}: Props) {
     const acceptableTaxa = taxon.ancestors?.filter((t) => t.rank === "species").map((t) => t.id) ?? [];
     acceptableTaxa.push(taxon.id); // make sure the taxon itself is always accepted even if ancestors is empty
 
-    const resolveTaxon = (suggestion: TaxonSuggestion | null, rawText: string): TaxonSuggestion | null => {
+    const resolveTaxon = (suggestion: TaxonSummary | null, rawText: string): TaxonSummary | null => {
         if (suggestion !== null) {
             return suggestion;
         }
         const guess = rawText.toLowerCase().trim();
-        const allTaxa: TaxonSuggestion[] = [taxon, ...(taxon.ancestors ?? [])];
+        const allTaxa: TaxonSummary[] = [taxon, ...(taxon.ancestors ?? [])];
         return (
             allTaxa.find(
                 (t) =>
@@ -59,7 +64,7 @@ export function QuizCard({observation, onOutcome, onNext}: Props) {
         );
     };
 
-    const checkGuess = (suggestion: TaxonSuggestion | null, rawText: string) => {
+    const checkGuess = (suggestion: TaxonSummary | null, rawText: string) => {
         const resolved = resolveTaxon(suggestion, rawText);
         const label = resolved ? resolved.preferred_common_name || resolved.name : rawText.trim();
 
@@ -92,7 +97,7 @@ export function QuizCard({observation, onOutcome, onNext}: Props) {
                 onOutcome("partial");
             }
         } else {
-            const newGuesses: GuessResult[] = [...guesses, "wrong"];
+            const newGuesses: GuessResult[] = [...guesses, "incorrect"];
             setGuesses(newGuesses);
             setGuessLabels((prev) => [...prev, label]);
             if (newGuesses.length >= MAX_GUESSES) {
@@ -136,7 +141,7 @@ export function QuizCard({observation, onOutcome, onNext}: Props) {
                             onSubmit={checkGuess}
                             disabled={false}
                             onShowAnswer={handleShowAnswer}
-                            wrongCount={guesses.filter((g) => g === "wrong").length}
+                            wrongCount={guesses.filter((g) => g === "incorrect").length}
                             partialCount={partialCount}
                             partialTaxonId={partialTaxonId}
                         />
@@ -241,7 +246,7 @@ export function QuizCard({observation, onOutcome, onNext}: Props) {
                                         <polyline points="20 6 9 17 4 12" />
                                     </svg>
                                 );
-                            } else if (guess === "wrong") {
+                            } else if (guess === "incorrect") {
                                 return (
                                     <svg
                                         key={slotKey}

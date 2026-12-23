@@ -1,7 +1,6 @@
-import _ from "lodash";
-import {useCallback, useState} from "react";
+import {useCallback, useEffect, useState} from "react";
 
-import {type FetchObservationsParams, fetchObservations} from "../api/inaturalist";
+import {fetchObservations} from "../api/inaturalist";
 import type {Observation, SearchParams} from "../types";
 
 interface UseObservationsReturn {
@@ -12,100 +11,61 @@ interface UseObservationsReturn {
     loadMore: () => void;
 }
 
-export function useObservations(searchParams: SearchParams | null): UseObservationsReturn {
+/**
+ * Pages through observations matching `searchParams`, shuffling each page as it arrives.
+ * `searchParams` is expected to stay the same for the lifetime of the calling component.
+ */
+export function useObservations(searchParams: SearchParams): UseObservationsReturn {
     const [observations, setObservations] = useState<Observation[]>([]);
-    const [loading, setLoading] = useState(false);
     const [error, setError] = useState<string | null>(null);
     const [page, setPage] = useState(1);
+    const [loadedPage, setLoadedPage] = useState(0);
     const [totalResults, setTotalResults] = useState(0);
     const [fetchedCount, setFetchedCount] = useState(0);
-    const [initialized, setInitialized] = useState(false);
-    const [currentParams, setCurrentParams] = useState<SearchParams | null>(null);
 
-    // Reset when searchParams changes
-    if (searchParams !== currentParams) {
-        if (JSON.stringify(searchParams) !== JSON.stringify(currentParams)) {
-            setCurrentParams(searchParams);
-            setObservations([]);
-            setPage(1);
-            setTotalResults(0);
-            setFetchedCount(0);
-            setInitialized(false);
-            setError(null);
-        }
-    }
-
-    const load = useCallback(
-        async (pageNum: number, append: boolean) => {
-            if (!searchParams || loading) {
-                return;
-            }
-            setLoading(true);
-            setError(null);
-            try {
-                const apiParams = makeFetchObservationsParams(searchParams, pageNum);
-                const result = await fetchObservations(apiParams);
-                setObservations((prev) =>
-                    append ? [...prev, ..._.shuffle(result.observations)] : _.shuffle(result.observations),
-                );
+    useEffect(() => {
+        let cancelled = false;
+        fetchObservations(searchParams, page)
+            .then((result) => {
+                if (cancelled) {
+                    return;
+                }
+                setObservations((prev) => [...prev, ...shuffle(result.observations)]);
                 setTotalResults(result.total_results);
-                setFetchedCount((prev) => (append ? prev + result.raw_count : result.raw_count));
-                setPage(pageNum);
-            } catch (e) {
-                setError(e instanceof Error ? e.message : "Failed to fetch observations");
-            } finally {
-                setLoading(false);
-            }
-        },
-        [searchParams, loading],
-    );
+                setFetchedCount((prev) => prev + result.raw_count);
+            })
+            .catch((e: unknown) => {
+                if (!cancelled) {
+                    setError(e instanceof Error ? e.message : "Failed to fetch observations");
+                }
+            })
+            .finally(() => {
+                if (!cancelled) {
+                    setLoadedPage(page);
+                }
+            });
+        return () => {
+            cancelled = true;
+        };
+    }, [searchParams, page]);
 
-    // Initial load
-    if (searchParams && !initialized && !loading) {
-        setInitialized(true);
-        void load(1, false);
-    }
-
-    const hasMore = fetchedCount < totalResults;
+    const loading = loadedPage < page;
+    const hasMore = error === null && fetchedCount < totalResults;
 
     const loadMore = useCallback(() => {
         if (hasMore && !loading) {
-            void load(page + 1, true);
+            setPage((p) => p + 1);
         }
-    }, [hasMore, loading, load, page]);
+    }, [hasMore, loading]);
 
     return {observations, loading, error, hasMore, loadMore};
 }
 
-function makeFetchObservationsParams(searchParams: SearchParams, pageNum: number): FetchObservationsParams {
-    const userIdParam = searchParams.user_ids?.length ? searchParams.user_ids.join(",") : undefined;
-    if (searchParams.type === "place") {
-        return {
-            place_id: searchParams.place_id,
-            taxon_id: searchParams.taxon_id,
-            user_id: userIdParam,
-            page: pageNum,
-        };
-    } else if (searchParams.type === "gps") {
-        return {
-            lat: searchParams.lat,
-            lng: searchParams.lng,
-            radius: searchParams.radius,
-            taxon_id: searchParams.taxon_id,
-            user_id: userIdParam,
-            page: pageNum,
-        };
-    } else if (searchParams.type === "bbox") {
-        return {
-            nelat: searchParams.nelat,
-            nelng: searchParams.nelng,
-            swlat: searchParams.swlat,
-            swlng: searchParams.swlng,
-            taxon_id: searchParams.taxon_id,
-            user_id: userIdParam,
-            page: pageNum,
-        };
-    } else {
-        return {taxon_id: searchParams.taxon_id, user_id: userIdParam, page: pageNum};
+function shuffle<T>(items: T[]): T[] {
+    const result = [...items];
+    for (let i = result.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [result[i], result[j]] = [result[j], result[i]];
     }
+    return result;
 }

@@ -4,28 +4,23 @@ export interface Photo {
     id: number;
     url: string;
     attribution: string;
-    original_dimensions?: {width: number; height: number};
 }
 
-export interface TaxonAncestor {
+export interface TaxonSummary {
     id: number;
     name: string;
     rank: string;
     preferred_common_name?: string;
 }
 
-export interface Taxon {
-    id: number;
-    name: string;
-    preferred_common_name?: string;
-    iconic_taxon_name?: string;
-    rank: string;
+export interface Taxon extends TaxonSummary {
     ancestor_ids?: number[];
-    ancestors?: TaxonAncestor[];
+    ancestors?: TaxonSummary[];
 }
 
-export type GuessResult = "correct" | "wrong" | "partial";
 export type GuessRoundOutcome = "correct" | "partial" | "incorrect" | "skipped";
+export type GuessResult = Exclude<GuessRoundOutcome, "skipped">;
+export type Score = Record<GuessRoundOutcome, number>;
 export type AppMode = "browse" | "quiz";
 
 export interface ObservationUser {
@@ -36,10 +31,10 @@ export interface ObservationUser {
 export interface Observation {
     id: number;
     photos: Photo[];
-    taxon?: Taxon;
+    taxon: Taxon;
     user?: ObservationUser;
     place_guess?: string;
-    location?: string;
+    location?: Coordinates;
     observed_on_string?: string;
     obscured?: boolean;
     public_positional_accuracy?: number;
@@ -49,22 +44,8 @@ export interface Place {
     id: number;
     display_name: string;
     admin_level?: number;
-    location: string; // "lat,lng"
-    bbox_area?: number;
-    has_geometry: boolean;
+    location?: Coordinates;
     geometry_geojson?: GeoJsonObject;
-}
-
-export interface TaxonSuggestion {
-    id: number;
-    name: string;
-    preferred_common_name?: string;
-    rank: string;
-}
-
-export interface PartialGuessRecord {
-    taxon: TaxonSuggestion;
-    ancestorIndex: number;
 }
 
 export interface INaturalistUser {
@@ -89,8 +70,22 @@ export interface BoundingBox {
     swlng: number;
 }
 
-export type SearchParams =
-    | {type: "place"; place_id: number; place_name: string; taxon_id?: number; user_ids?: number[]}
-    | {type: "gps"; lat: number; lng: number; radius: number; taxon_id?: number; user_ids?: number[]}
-    | ({type: "bbox"; taxon_id?: number; user_ids?: number[]} & BoundingBox)
-    | {type: "worldwide"; taxon_id?: number; user_ids?: number[]};
+export interface MapSelection {
+    mode: MapSelectionMode;
+    center: Coordinates | null;
+    radiusKm: number;
+    bounds: BoundingBox | null;
+}
+
+export type SearchArea =
+    | {type: "place"; place_id: number; place_name: string}
+    | {type: "gps"; lat: number; lng: number; radius: number}
+    | ({type: "bbox"} & BoundingBox)
+    | {type: "worldwide"};
+
+export interface SearchFilters {
+    taxon_id?: number;
+    user_ids?: number[];
+}
+
+export type SearchParams = SearchArea & SearchFilters;

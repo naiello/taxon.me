@@ -118,7 +118,7 @@ export function LocationPicker({onSelect}: Props) {
         if (mode === "worldwide") {
             onSelect({type: "worldwide", taxon_id: taxonId, user_ids: userIds}, appMode);
         } else if (mode === "search" && selectedPlace) {
-            if (selectedPlace.has_geometry) {
+            if (selectedPlace.geometry_geojson) {
                 onSelect(
                     {
                         type: "place",
@@ -129,9 +129,11 @@ export function LocationPicker({onSelect}: Props) {
                     },
                     appMode,
                 );
-            } else {
-                const [lat, lng] = selectedPlace.location.split(",").map(Number);
-                onSelect({type: "gps", lat, lng, radius: 25, taxon_id: taxonId, user_ids: userIds}, appMode);
+            } else if (selectedPlace.location) {
+                onSelect(
+                    {type: "gps", ...selectedPlace.location, radius: 25, taxon_id: taxonId, user_ids: userIds},
+                    appMode,
+                );
             }
         } else if (mode === "map") {
             if (mapSelectionMode === "circle" && mapCenter) {
@@ -341,14 +343,7 @@ export function LocationPicker({onSelect}: Props) {
                 <div className="w-full max-w-md mt-4">
                     <LocationMap
                         geojson={selectedPlace.geometry_geojson}
-                        center={
-                            !selectedPlace.geometry_geojson && selectedPlace.location
-                                ? {
-                                      lat: Number(selectedPlace.location.split(",")[0]),
-                                      lng: Number(selectedPlace.location.split(",")[1]),
-                                  }
-                                : undefined
-                        }
+                        center={selectedPlace.geometry_geojson ? undefined : selectedPlace.location}
                         radiusKm={!selectedPlace.geometry_geojson ? 25 : undefined}
                     />
                 </div>

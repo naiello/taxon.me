@@ -1,10 +1,10 @@
 import {useEffect, useRef, useState} from "react";
 
 import {searchTaxa} from "../api/inaturalist";
-import type {TaxonSuggestion} from "../types";
+import type {TaxonSummary} from "../types";
 
 interface Props {
-    onSubmit: (suggestion: TaxonSuggestion | null, rawText: string) => void;
+    onSubmit: (suggestion: TaxonSummary | null, rawText: string) => void;
     disabled: boolean;
     onShowAnswer?: () => void;
     wrongCount?: number;
@@ -21,9 +21,9 @@ export function TaxonAutocomplete({
     partialTaxonId,
 }: Props) {
     const [query, setQuery] = useState("");
-    const [results, setResults] = useState<TaxonSuggestion[]>([]);
+    const [results, setResults] = useState<TaxonSummary[]>([]);
     const [showDropdown, setShowDropdown] = useState(false);
-    const [selected, setSelected] = useState<TaxonSuggestion | null>(null);
+    const [selected, setSelected] = useState<TaxonSummary | null>(null);
     const [flashClass, setFlashClass] = useState<string | null>(null);
     const debounceRef = useRef<ReturnType<typeof setTimeout>>(undefined);
     const containerRef = useRef<HTMLDivElement>(null);
@@ -80,7 +80,7 @@ export function TaxonAutocomplete({
         return () => document.removeEventListener("mousedown", handleClickOutside);
     }, []);
 
-    const handleSelect = (taxon: TaxonSuggestion) => {
+    const handleSelect = (taxon: TaxonSummary) => {
         setSelected(taxon);
         setQuery(taxon.preferred_common_name ? `${taxon.preferred_common_name} (${taxon.name})` : taxon.name);
         setShowDropdown(false);

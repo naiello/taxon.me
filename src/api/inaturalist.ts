@@ -1,8 +1,11 @@
 import type {GeoJsonObject} from "geojson";
 
-import type {INaturalistUser, Observation, Photo, Place, TaxonAncestor, TaxonSuggestion} from "../types";
+import type {Coordinates, INaturalistUser, Observation, Place, SearchParams, TaxonSummary} from "../types";
 
 const BASE_URL = "https://api.inaturalist.org/v1";
+const SITE_URL = "https://www.inaturalist.org";
+const OBSERVATIONS_PER_PAGE = 100;
+const TAXA_PER_REQUEST = 200;
 const ALIVE_OR_DEAD_TERM_ID = 17;
 const ALIVE_TERM_VALUE_ID = 18;
 const EVIDENCE_OF_PRESENCE_TERM_ID = 22;
@@ -11,24 +14,29 @@ const ORGANISM_TERM_VALUE_ID = 24;
 interface ApiResponse<T> {
     results: T[];
     total_results?: number;
-    page?: number;
-    per_page?: number;
 }
 
 interface ApiPlaceResult {
     id: number;
     display_name: string;
     admin_level?: number;
-    location: string;
-    bbox_area?: number;
-    geometry_geojson?: object;
+    location?: string;
+    geometry_geojson?: GeoJsonObject;
 }
 
 interface ApiTaxonResult {
     id: number;
     name: string;
     preferred_common_name?: string;
-    rank: string;
+    rank?: string;
+}
+
+interface ApiUserResult {
+    id: number;
+    login: string;
+    name?: string | null;
+    icon_url?: string | null;
+    observations_count?: number;
 }
 
 interface ApiAnnotation {
@@ -36,21 +44,13 @@ interface ApiAnnotation {
     controlled_value_id?: number;
 }
 
-interface ApiPhotoResult {
-    id: number;
-    url: string;
-    attribution: string;
-    original_dimensions?: {width: number; height: number};
-}
-
 interface ApiObservationTaxon extends ApiTaxonResult {
-    iconic_taxon_name?: string;
     ancestor_ids?: number[];
 }
 
 interface ApiObservationResult {
     id: number;
-    photos: ApiPhotoResult[];
+    photos?: {id: number; url: string; attribution?: string}[];
     taxon?: ApiObservationTaxon;
     user?: {login: string; name?: string | null};
     place_guess?: string;
@@ -61,6 +61,19 @@ interface ApiObservationResult {
     annotations?: ApiAnnotation[];
 }
 
+type ApiObservationWithTaxon = ApiObservationResult & {taxon: ApiObservationTaxon};
+
+interface FetchObservationsResult {
+    observations: Observation[];
+    total_results: number;
+    /** Number of results the API returned, before client-side filtering */
+    raw_count: number;
+}
+
+export const taxonUrl = (id: number) => `${SITE_URL}/taxa/${id}`;
+export const observationUrl = (id: number) => `${SITE_URL}/observations/${id}`;
+export const userUrl = (login: string) => `${SITE_URL}/people/${login}`;
+
 export function getPhotoUrl(
     url: string,
     size: "square" | "small" | "medium" | "large" | "original" = "medium",
@@ -68,64 +81,48 @@ export function getPhotoUrl(
     return url.replace(/\/square\./, `/${size}.`);
 }
 
+async function fetchResults<T>(
+    path: string,
+    params: Record<string, string> | URLSearchParams,
+): Promise<ApiResponse<T>> {
+    const res = await fetch(`${BASE_URL}/${path}?${new URLSearchParams(params)}`);
+    if (!res.ok) {
+        throw new Error(`Request to ${path} failed: ${res.status}`);
+    }
+    return (await res.json()) as ApiResponse<T>;
+}
+
 export async function searchPlaces(query: string): Promise<Place[]> {
     if (!query.trim()) {
         return [];
     }
-    const res = await fetch(`${BASE_URL}/places/autocomplete?q=${encodeURIComponent(query)}`);
-    if (!res.ok) {
-        throw new Error(`Places search failed: ${res.status}`);
-    }
-    const data = (await res.json()) as ApiResponse<ApiPlaceResult>;
+    const data = await fetchResults<ApiPlaceResult>("places/autocomplete", {q: query});
     return data.results.map((p) => ({
         id: p.id,
         display_name: p.display_name,
         admin_level: p.admin_level,
-        location: p.location ?? "",
-        bbox_area: p.bbox_area,
-        has_geometry: p.geometry_geojson != null,
-        geometry_geojson: p.geometry_geojson as GeoJsonObject | undefined,
+        location: parseCoordinates(p.location),
+        geometry_geojson: p.geometry_geojson,
     }));
 }
 
-export async function searchTaxa(query: string, taxonId?: number): Promise<TaxonSuggestion[]> {
+export async function searchTaxa(query: string, taxonId?: number): Promise<TaxonSummary[]> {
     if (!query.trim()) {
         return [];
     }
-    const params = new URLSearchParams({q: query, per_page: "15"});
+    const params: Record<string, string> = {q: query, per_page: "15"};
     if (taxonId != null) {
-        params.append("taxon_id", String(taxonId));
+        params.taxon_id = String(taxonId);
     }
-    const res = await fetch(`${BASE_URL}/taxa/autocomplete?${params}`);
-    if (!res.ok) {
-        throw new Error(`Taxa search failed: ${res.status}`);
-    }
-    const data = (await res.json()) as ApiResponse<ApiTaxonResult>;
-    return data.results.map((t) => ({
-        id: t.id,
-        name: t.name,
-        preferred_common_name: t.preferred_common_name,
-        rank: t.rank ?? "",
-    }));
-}
-
-interface ApiUserResult {
-    id: number;
-    login: string;
-    name?: string;
-    icon_url?: string;
-    observations_count?: number;
+    const data = await fetchResults<ApiTaxonResult>("taxa/autocomplete", params);
+    return data.results.map(mapTaxon);
 }
 
 export async function searchUsers(query: string): Promise<INaturalistUser[]> {
     if (!query.trim()) {
         return [];
     }
-    const res = await fetch(`${BASE_URL}/users/autocomplete?q=${encodeURIComponent(query)}&per_page=10`);
-    if (!res.ok) {
-        throw new Error(`Users search failed: ${res.status}`);
-    }
-    const data = (await res.json()) as ApiResponse<ApiUserResult>;
+    const data = await fetchResults<ApiUserResult>("users/autocomplete", {q: query, per_page: "10"});
     return data.results.map((u) => ({
         id: u.id,
         login: u.login,
@@ -135,171 +132,112 @@ export async function searchUsers(query: string): Promise<INaturalistUser[]> {
     }));
 }
 
-export interface FetchObservationsParams {
-    place_id?: number;
-    lat?: number;
-    lng?: number;
-    radius?: number;
-    nelat?: number;
-    nelng?: number;
-    swlat?: number;
-    swlng?: number;
-    taxon_id?: number;
-    user_id?: string;
-    page?: number;
-    per_page?: number;
-}
-
-interface FetchObservationsResult {
-    observations: Observation[];
-    total_results: number;
-    raw_count: number;
-    page: number;
-    per_page: number;
-}
-
-async function fetchTaxaByIds(ids: number[]): Promise<Map<number, TaxonAncestor>> {
-    const map = new Map<number, TaxonAncestor>();
-    if (ids.length === 0) {
-        return map;
-    }
-
-    // Fetch in chunks of 200 to stay within URL length limits
-    for (let i = 0; i < ids.length; i += 200) {
-        const chunk = ids.slice(i, i + 200);
-        const p = new URLSearchParams({per_page: "200"});
-        chunk.forEach((id) => p.append("id[]", String(id)));
-        const res = await fetch(`${BASE_URL}/taxa?${p}`);
-        if (!res.ok) {
-            continue;
-        }
-        const data = (await res.json()) as ApiResponse<ApiTaxonResult>;
-        for (const t of data.results) {
-            map.set(t.id, {
-                id: t.id,
-                name: t.name,
-                rank: t.rank ?? "",
-                preferred_common_name: t.preferred_common_name,
-            });
-        }
-    }
-    return map;
-}
-
-export async function fetchObservations(params: FetchObservationsParams): Promise<FetchObservationsResult> {
-    const searchParams = new URLSearchParams({
+export async function fetchObservations(search: SearchParams, page: number): Promise<FetchObservationsResult> {
+    const params = new URLSearchParams({
         quality_grade: "research",
         photos: "true",
-        per_page: String(params.per_page ?? 100),
-        page: String(params.page ?? 1),
+        per_page: String(OBSERVATIONS_PER_PAGE),
+        page: String(page),
         order: "desc",
         order_by: "created_at",
     });
 
-    if (params.place_id) {
-        searchParams.set("place_id", String(params.place_id));
-    } else if (params.lat != null && params.lng != null) {
-        searchParams.set("lat", String(params.lat));
-        searchParams.set("lng", String(params.lng));
-        searchParams.set("radius", String(params.radius ?? 25));
-    } else if (params.nelat != null && params.nelng != null && params.swlat != null && params.swlng != null) {
-        searchParams.set("nelat", String(params.nelat));
-        searchParams.set("nelng", String(params.nelng));
-        searchParams.set("swlat", String(params.swlat));
-        searchParams.set("swlng", String(params.swlng));
+    switch (search.type) {
+        case "place":
+            params.set("place_id", String(search.place_id));
+            break;
+        case "gps":
+            params.set("lat", String(search.lat));
+            params.set("lng", String(search.lng));
+            params.set("radius", String(search.radius));
+            break;
+        case "bbox":
+            params.set("nelat", String(search.nelat));
+            params.set("nelng", String(search.nelng));
+            params.set("swlat", String(search.swlat));
+            params.set("swlng", String(search.swlng));
+            break;
+        case "worldwide":
+            break;
+    }
+    if (search.taxon_id != null) {
+        params.set("taxon_id", String(search.taxon_id));
+    }
+    if (search.user_ids?.length) {
+        params.set("user_id", search.user_ids.join(","));
     }
 
-    if (params.taxon_id) {
-        searchParams.set("taxon_id", String(params.taxon_id));
-    }
+    const data = await fetchResults<ApiObservationResult>("observations", params);
 
-    if (params.user_id) {
-        searchParams.set("user_id", params.user_id);
-    }
-
-    const res = await fetch(`${BASE_URL}/observations?${searchParams}`);
-    if (!res.ok) {
-        throw new Error(`Observations fetch failed: ${res.status}`);
-    }
-    const data = (await res.json()) as ApiResponse<ApiObservationResult>;
-
-    const liveResults = data.results.filter(
-        (raw) =>
-            hasAnnotationMatching(raw, ALIVE_OR_DEAD_TERM_ID, isNullOrEqual(ALIVE_TERM_VALUE_ID)) &&
-            hasAnnotationMatching(raw, EVIDENCE_OF_PRESENCE_TERM_ID, isNullOrEqual(ORGANISM_TERM_VALUE_ID)),
+    const usable = data.results.filter(
+        (raw): raw is ApiObservationWithTaxon =>
+            raw.taxon != null &&
+            annotationIsUnsetOr(raw, ALIVE_OR_DEAD_TERM_ID, ALIVE_TERM_VALUE_ID) &&
+            annotationIsUnsetOr(raw, EVIDENCE_OF_PRESENCE_TERM_ID, ORGANISM_TERM_VALUE_ID),
     );
-
-    const observations: Observation[] = liveResults.map(mapObservation);
-
-    // Collect all unique ancestor IDs across all observations
-    const allAncestorIds = new Set<number>();
-    for (const obs of observations) {
-        if (obs.taxon?.ancestor_ids) {
-            for (const id of obs.taxon.ancestor_ids) {
-                allAncestorIds.add(id);
-            }
-        }
-    }
-
-    const taxaMap = await fetchTaxaByIds([...allAncestorIds]);
-
-    // Populate ancestors on each observation's taxon (in ancestor_ids order)
-    for (const obs of observations) {
-        if (obs.taxon?.ancestor_ids) {
-            obs.taxon.ancestors = obs.taxon.ancestor_ids
-                .map((id) => taxaMap.get(id))
-                .filter((a): a is TaxonAncestor => a != null);
-        }
-    }
+    const ancestorIds = new Set(usable.flatMap((raw) => raw.taxon.ancestor_ids ?? []));
+    const taxaById = await fetchTaxaByIds([...ancestorIds]);
 
     return {
-        observations,
+        observations: usable.map((raw) => mapObservation(raw, taxaById)),
         total_results: data.total_results ?? 0,
         raw_count: data.results.length,
-        page: data.page ?? params.page ?? 1,
-        per_page: data.per_page ?? params.per_page ?? 20,
     };
 }
 
-function mapObservation(raw: ApiObservationResult): Observation {
+async function fetchTaxaByIds(ids: number[]): Promise<Map<number, TaxonSummary>> {
+    // Fetch in chunks to stay within URL length limits
+    const chunks: number[][] = [];
+    for (let i = 0; i < ids.length; i += TAXA_PER_REQUEST) {
+        chunks.push(ids.slice(i, i + TAXA_PER_REQUEST));
+    }
+    const responses = await Promise.all(
+        chunks.map((chunk) => {
+            const params = new URLSearchParams({per_page: String(TAXA_PER_REQUEST)});
+            chunk.forEach((id) => params.append("id[]", String(id)));
+            // Ancestors are only used for display, so a failed chunk shouldn't fail the whole fetch
+            return fetchResults<ApiTaxonResult>("taxa", params).catch(() => null);
+        }),
+    );
+    const taxa = responses.flatMap((data) => data?.results ?? []).map(mapTaxon);
+    return new Map(taxa.map((t) => [t.id, t]));
+}
+
+function mapTaxon(t: ApiTaxonResult): TaxonSummary {
+    return {id: t.id, name: t.name, rank: t.rank ?? "", preferred_common_name: t.preferred_common_name};
+}
+
+function mapObservation(raw: ApiObservationWithTaxon, taxaById: Map<number, TaxonSummary>): Observation {
+    const ancestorIds = raw.taxon.ancestor_ids;
     return {
         id: raw.id,
-        photos: (raw.photos ?? []).map(
-            (p): Photo => ({
-                id: p.id,
-                url: p.url,
-                attribution: p.attribution ?? "",
-                original_dimensions: p.original_dimensions,
-            }),
-        ),
-        taxon: raw.taxon
-            ? {
-                  id: raw.taxon.id,
-                  name: raw.taxon.name,
-                  preferred_common_name: raw.taxon.preferred_common_name,
-                  iconic_taxon_name: raw.taxon.iconic_taxon_name,
-                  rank: raw.taxon.rank ?? "",
-                  ancestor_ids: raw.taxon.ancestor_ids,
-              }
-            : undefined,
+        photos: (raw.photos ?? []).map((p) => ({id: p.id, url: p.url, attribution: p.attribution ?? ""})),
+        taxon: {
+            ...mapTaxon(raw.taxon),
+            ancestor_ids: ancestorIds,
+            ancestors: ancestorIds?.map((id) => taxaById.get(id)).filter((a): a is TaxonSummary => a != null),
+        },
         user: raw.user ? {login: raw.user.login, name: raw.user.name ?? undefined} : undefined,
         place_guess: raw.place_guess,
-        location: raw.location,
+        location: parseCoordinates(raw.location),
         observed_on_string: raw.observed_on_string,
         obscured: raw.obscured,
         public_positional_accuracy: raw.public_positional_accuracy,
     };
 }
 
-function hasAnnotationMatching(
-    observation: ApiObservationResult,
-    attr_id: number,
-    predicate: (_: number | undefined | null) => boolean,
-): boolean {
-    const a = observation.annotations?.find((a) => a.controlled_attribute_id === attr_id);
-    return predicate(a?.controlled_value_id);
+/** Parses the API's "lat,lng" location strings */
+function parseCoordinates(location: string | undefined): Coordinates | undefined {
+    const parts = location?.split(",").map(Number);
+    if (parts?.length !== 2 || parts.some(isNaN)) {
+        return undefined;
+    }
+    const [lat, lng] = parts;
+    return {lat, lng};
 }
 
-function isNullOrEqual(n: number): (_: number | null | undefined) => boolean {
-    return (v) => v == null || v == undefined || v == n;
+/** Annotations are optional, so an observation passes unless it's explicitly annotated with a different value. */
+function annotationIsUnsetOr(observation: ApiObservationResult, attributeId: number, valueId: number): boolean {
+    const value = observation.annotations?.find((a) => a.controlled_attribute_id === attributeId)?.controlled_value_id;
+    return value == null || value === valueId;
 }
