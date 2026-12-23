@@ -153,7 +153,7 @@ export function QuizCard({
             </div>
 
             {/* Controls panel — bottom bar on mobile, sidebar on desktop */}
-            <div className="shrink-0 bg-neutral-900 px-5 py-4 flex flex-col gap-4 lg:w-96 lg:h-full lg:overflow-y-auto lg:justify-center">
+            <div className="shrink-0 bg-neutral-900 px-5 py-4 flex flex-col gap-4 lg:w-96 lg:h-full lg:overflow-y-auto lg:justify-center-safe">
                 {outcome === null ? (
                     <>
                         <TaxonAutocomplete
