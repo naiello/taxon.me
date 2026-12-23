@@ -154,6 +154,43 @@ describe("quiz", () => {
         expect(screen.getByText("No more observations")).toBeInTheDocument();
     });
 
+    it("moves to the next question on enter, but only once the round has ended", async () => {
+        stubApi({
+            observations: () => observationsResponse([robin, {...robin, id: 201}]),
+        });
+        const user = userEvent.setup();
+        await startWorldwide(user);
+
+        // The enter that submits the guess shows the answer rather than going straight past it
+        await guess(user, "american robin");
+        expect(screen.getByText("Correct")).toBeInTheDocument();
+
+        // Nor does holding it down
+        fireEvent.keyDown(document.body, {key: "Enter", repeat: true});
+        expect(screen.getByText("Correct")).toBeInTheDocument();
+
+        await user.keyboard("{Enter}");
+        expect(screen.getByPlaceholderText("Guess the species...")).toBeInTheDocument();
+
+        await user.keyboard("{Enter}");
+        expect(screen.getByPlaceholderText("Guess the species...")).toBeInTheDocument();
+    });
+
+    it("submits a picked suggestion on enter without the input being focused", async () => {
+        stubApi({"taxa/autocomplete": () => ({results: [robin.taxon]})});
+        const user = userEvent.setup();
+        await startWorldwide(user);
+
+        const input = await screen.findByPlaceholderText("Guess the species...");
+        await user.type(input, "robin");
+        await user.click(await screen.findByRole("button", {name: /American Robin/}));
+        expect(input).not.toHaveFocus();
+
+        // This shows the answer rather than going straight past it
+        await user.keyboard("{Enter}");
+        expect(screen.getByText("Correct")).toBeInTheDocument();
+    });
+
     it("fetches more observations rather than repeating a species", async () => {
         const secondRobin = {...robin, id: 201};
         stubApi({

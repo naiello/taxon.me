@@ -4,6 +4,7 @@ import {searchTaxa} from "../api/inaturalist";
 import {HINT_HIGHLIGHT_CLASS} from "../constants";
 import {useClickOutside} from "../hooks/useClickOutside";
 import {useDebouncedSearch} from "../hooks/useDebouncedSearch";
+import {useEnterKey} from "../hooks/useEnterKey";
 import {hasName} from "../lib/taxon";
 import type {TaxonSummary} from "../types";
 
@@ -102,6 +103,9 @@ export function TaxonAutocomplete({
         setSelected(null);
         setOpen(false);
     };
+
+    // Picking a suggestion, for one, takes the focus away from the input
+    useEnterKey(handleSubmit);
 
     const handleKeyDown = (e: React.KeyboardEvent) => {
         if (e.key === "Enter") {

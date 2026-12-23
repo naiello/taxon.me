@@ -2,6 +2,7 @@ import {useRef, useState} from "react";
 
 import {observationUrl, searchTaxa, taxonUrl} from "../api/inaturalist";
 import {HINT_HIGHLIGHT_CLASS, OUTCOME_LABELS} from "../constants";
+import {useEnterKey} from "../hooks/useEnterKey";
 import {useHints} from "../hooks/useHints";
 import {isDesktop} from "../lib/media";
 import {hasName} from "../lib/taxon";
@@ -126,6 +127,9 @@ export function QuizCard({
             : filterTaxonId;
 
     const guessing = outcome === null;
+
+    useEnterKey(onNext, !guessing);
+
     const {activeHint, dismissHint} = useHints(
         hintsPaused
             ? []
