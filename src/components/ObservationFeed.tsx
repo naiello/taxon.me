@@ -34,7 +34,7 @@ function CenteredMessage({className = "text-neutral-500", children}: {className?
 interface Props {
     searchParams: SearchParams;
     mode: AppMode;
-    /** A saved game to continue, keeping its score and leaving out the observations it already showed */
+    /** A saved game to continue from the question it was left on, keeping its score */
     resumedGame?: SavedGame;
     onBack: () => void;
 }
@@ -43,7 +43,9 @@ export function ObservationFeed({searchParams, mode, resumedGame, onBack}: Props
     /** The question on screen, which is an earlier one than the current question if the player has gone back */
     const [quizIndex, setQuizIndex] = useState(0);
     /** Progress on each question, by its index in `observations` */
-    const [rounds, setRounds] = useState<Record<number, QuizRound>>({});
+    const [rounds, setRounds] = useState<Record<number, QuizRound>>(
+        resumedGame?.currentQuestion ? {0: resumedGame.currentQuestion.round} : {},
+    );
     const [score, setScore] = useState(resumedGame?.score ?? EMPTY_SCORE);
     /** How many of `observations`, from the start, have been shown */
     const [seenCount, setSeenCount] = useState(1);
@@ -150,7 +152,11 @@ export function ObservationFeed({searchParams, mode, resumedGame, onBack}: Props
                 return;
             }
         }
-        const newlySeen = observations.slice(0, seenCount);
+        // Missing while waiting for more observations to load
+        const currentObs = observations.at(currentQuizIndex);
+        const currentRound = rounds[currentQuizIndex] ?? NEW_ROUND;
+        const unfinished = currentObs !== undefined && currentRound.outcome === null;
+        const newlySeen = observations.slice(0, unfinished ? currentQuizIndex : seenCount);
         saveGame({
             searchParams,
             score,
@@ -159,9 +165,21 @@ export function ObservationFeed({searchParams, mode, resumedGame, onBack}: Props
                 ...(resumedGame?.recentSpeciesIds ?? []),
                 ...newlySeen.map((obs) => speciesId(obs.taxon)),
             ].slice(-MIN_CARDS_BETWEEN_REPEATS),
+            currentQuestion: unfinished ? {observation: currentObs, round: currentRound} : undefined,
             lastPlayedAt: Date.now(),
         });
-    }, [quizMode, error, quizEnded, observations, seenCount, score, searchParams, resumedGame]);
+    }, [
+        quizMode,
+        error,
+        quizEnded,
+        observations,
+        seenCount,
+        currentQuizIndex,
+        rounds,
+        score,
+        searchParams,
+        resumedGame,
+    ]);
 
     const filters = describeFilters(searchParams);
 

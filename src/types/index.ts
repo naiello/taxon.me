@@ -121,10 +121,12 @@ export interface SearchCounts {
 export interface SavedGame {
     searchParams: SearchParams;
     score: Score;
-    /** Observations the player has already been shown, answered or not */
+    /** Observations the player is done with, which leaves out the one in `currentQuestion` */
     seenIds: number[];
-    /** Species of the last few observations shown, most recent last. Missing from older saves. */
+    /** Species of the last few observations in `seenIds`, most recent last. Missing from older saves. */
     recentSpeciesIds?: number[];
+    /** The question being answered. Missing if the last one shown was finished, and from older saves. */
+    currentQuestion?: {observation: Observation; round: QuizRound};
     /** Milliseconds since the epoch */
     lastPlayedAt: number;
 }

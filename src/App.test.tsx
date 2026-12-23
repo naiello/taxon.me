@@ -692,6 +692,36 @@ describe("resuming a game", () => {
         expect(banner()).not.toBeInTheDocument();
     });
 
+    it("returns to the unfinished question with its guesses, even after a reload", async () => {
+        stubApi();
+        const user = userEvent.setup();
+        await startWorldwide(user);
+        await guess(user, "Turdus");
+        await guess(user, "nope");
+
+        // Newer observations shouldn't take the question's place, nor should it come up twice
+        stubApi({observations: () => observationsResponse([blueJay, robin])});
+        // Resuming more than once shouldn't make a difference
+        for (let i = 0; i < 2; i++) {
+            cleanup();
+            render(<App />);
+            await user.click(screen.getByRole("button", {name: "Resume"}));
+            expect(await screen.findByText("nope")).toBeInTheDocument();
+            expect(screen.getByRole("link", {name: "True Thrushes"})).toBeInTheDocument();
+        }
+
+        for (let i = 0; i < 3; i++) {
+            await guess(user, "nope");
+        }
+        expect(screen.getByRole("heading", {name: "American Robin"})).toBeInTheDocument();
+        expect(screen.getByText("Partial")).toBeInTheDocument();
+
+        await user.click(screen.getByRole("button", {name: "Next"}));
+        expect(await skip(user)).toBe("Blue Jay");
+        await user.click(screen.getByRole("button", {name: "Next"}));
+        expect(screen.getByText("No more observations")).toBeInTheDocument();
+    });
+
     it("keeps loading when every observation on a page was already shown", async () => {
         stubApi({
             observations: (url) => ({

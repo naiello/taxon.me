@@ -1,4 +1,4 @@
-import {useCallback, useEffect, useEffectEvent, useState} from "react";
+import {useCallback, useEffect, useEffectEvent, useMemo, useState} from "react";
 
 import {fetchObservations} from "../api/inaturalist";
 import {shuffleWithSpacing} from "../lib/spacing";
@@ -17,16 +17,20 @@ interface UseObservationsReturn {
  * Pages through observations matching `searchParams`, in a random order that spaces out those of the same species.
  * Each page that arrives is mixed in with the loaded observations after the first `fixedCount`, which stay in place.
  *
- * Observations already shown in `resumedGame` are left out. `searchParams` and `resumedGame` are expected to stay the
- * same for the lifetime of the calling component.
+ * When there's a `resumedGame`, its unfinished question comes first, and observations it already showed are left out.
+ * `searchParams` and `resumedGame` are expected to stay the same for the lifetime of the calling component.
  */
 export function useObservations(
     searchParams: SearchParams,
     fixedCount: number,
     resumedGame?: SavedGame,
 ): UseObservationsReturn {
-    const excludeIds = resumedGame?.seenIds;
-    const [observations, setObservations] = useState<Observation[]>([]);
+    const resumedObservation = resumedGame?.currentQuestion?.observation;
+    const excludeIds = useMemo(
+        () => [...(resumedGame?.seenIds ?? []), ...(resumedObservation ? [resumedObservation.id] : [])],
+        [resumedGame, resumedObservation],
+    );
+    const [observations, setObservations] = useState<Observation[]>(resumedObservation ? [resumedObservation] : []);
     const [error, setError] = useState<string | null>(null);
     const [page, setPage] = useState(1);
     const [loadedPage, setLoadedPage] = useState(0);
