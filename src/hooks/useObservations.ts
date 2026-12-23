@@ -53,10 +53,11 @@ export function useObservations(searchParams: SearchParams): UseObservationsRetu
     const hasMore = error === null && fetchedCount < totalResults;
 
     const loadMore = useCallback(() => {
+        // Not a functional update, so repeated calls before the next render request the same page
         if (hasMore && !loading) {
-            setPage((p) => p + 1);
+            setPage(page + 1);
         }
-    }, [hasMore, loading]);
+    }, [hasMore, loading, page]);
 
     return {observations, loading, error, hasMore, loadMore};
 }
