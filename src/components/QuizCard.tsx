@@ -22,6 +22,8 @@ type Guess =
 
 interface Props {
     observation: Observation;
+    /** The group observations are filtered to, which the player already knows the answer belongs to */
+    filterTaxonId?: number;
     onOutcome: (outcome: GuessRoundOutcome) => void;
     onNext: () => void;
 }
@@ -36,7 +38,7 @@ const OUTCOME_BADGE_CLASSES: Record<GuessRoundOutcome, string> = {
     skipped: "bg-yellow-900/70 text-yellow-400",
 };
 
-export function QuizCard({observation, onOutcome, onNext}: Props) {
+export function QuizCard({observation, filterTaxonId, onOutcome, onNext}: Props) {
     const [guesses, setGuesses] = useState<Guess[]>([]);
     /** Set once the round is over */
     const [outcome, setOutcome] = useState<GuessRoundOutcome | null>(null);
@@ -100,6 +102,13 @@ export function QuizCard({observation, onOutcome, onNext}: Props) {
             ? null
             : partialGuesses.reduce((best, cur) => (cur.ancestorIndex > best.ancestorIndex ? cur : best));
 
+    // The most specific taxon the answer is known to be in. A partial guess can be broader than the filter.
+    const filterIndex = filterTaxonId === undefined ? -1 : (taxon.ancestor_ids ?? []).indexOf(filterTaxonId);
+    const knownTaxonId =
+        mostSpecificPartial && mostSpecificPartial.ancestorIndex > filterIndex
+            ? mostSpecificPartial.taxonId
+            : filterTaxonId;
+
     return (
         <div className="h-full flex flex-col lg:flex-row">
             {/* Photo area */}
@@ -116,7 +125,7 @@ export function QuizCard({observation, onOutcome, onNext}: Props) {
                             onSkip={() => finish("skipped")}
                             wrongGuesses={guesses.filter((g) => g.result === "incorrect")}
                             partialCount={partialGuesses.length}
-                            partialTaxonId={mostSpecificPartial?.taxonId}
+                            withinTaxonId={knownTaxonId}
                         />
                         {mostSpecificPartial && (
                             <TaxonLineage

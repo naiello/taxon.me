@@ -3,7 +3,7 @@ import {vi} from "vitest";
 // A stand-in for the iNaturalist API, serving canned responses keyed by endpoint path.
 
 const animalia = {id: 1, name: "Animalia", preferred_common_name: "Animals", rank: "kingdom"};
-const aves = {id: 3, name: "Aves", preferred_common_name: "Birds", rank: "class"};
+export const aves = {id: 3, name: "Aves", preferred_common_name: "Birds", rank: "class"};
 export const turdus = {id: 12716, name: "Turdus", preferred_common_name: "True Thrushes", rank: "genus"};
 
 export const cyanocitta = {

@@ -4,6 +4,7 @@ import {describe, expect, it} from "vitest";
 
 import App from "./App";
 import {
+    aves,
     blueJay,
     cyanocitta,
     deadRobin,
@@ -105,6 +106,34 @@ describe("quiz", () => {
 
         expect(await screen.findByRole("button", {name: /American Robin/})).toBeInTheDocument();
         expect(screen.queryByRole("button", {name: /True Thrushes/})).not.toBeInTheDocument();
+    });
+
+    it("only suggests taxa within the group being filtered by, leaving out the group itself", async () => {
+        const searchedWithin: (string | null)[] = [];
+        stubApi({
+            "taxa/autocomplete": (url) => {
+                searchedWithin.push(url.searchParams.get("taxon_id"));
+                return {results: [aves, robin.taxon]};
+            },
+        });
+        const user = userEvent.setup();
+        render(<App />);
+        await user.click(screen.getByRole("button", {name: "Worldwide"}));
+        await user.click(screen.getByRole("button", {name: "Birds"}));
+        await user.click(screen.getByRole("button", {name: "Browse Observations"}));
+
+        const input = await screen.findByPlaceholderText("Guess the species...");
+        await user.type(input, "b");
+        expect(await screen.findByRole("button", {name: /American Robin/})).toBeInTheDocument();
+        expect(screen.queryByRole("button", {name: /Birds/})).not.toBeInTheDocument();
+        await user.clear(input);
+
+        // A correct guess that's broader than the group doesn't widen the suggestions
+        await guess(user, "Animals");
+        await user.type(input, "b");
+        expect(await screen.findByRole("button", {name: /American Robin/})).toBeInTheDocument();
+        expect(screen.queryByRole("button", {name: /Birds/})).not.toBeInTheDocument();
+        expect(new Set(searchedWithin)).toEqual(new Set([String(aves.id)]));
     });
 
     it("moves through each observation until there are none left", async () => {

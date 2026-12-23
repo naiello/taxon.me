@@ -19,7 +19,7 @@ interface Props {
     wrongGuesses: WrongGuess[];
     partialCount: number;
     /** Restricts suggestions to descendants of this taxon, excluding the taxon itself */
-    partialTaxonId?: number;
+    withinTaxonId?: number;
 }
 
 function isRuledOut(taxon: TaxonSummary, guess: WrongGuess): boolean {
@@ -30,7 +30,7 @@ function isRuledOut(taxon: TaxonSummary, guess: WrongGuess): boolean {
     return guess.taxonIds.some((id) => taxon.id === id || taxon.ancestor_ids?.includes(id));
 }
 
-export function TaxonAutocomplete({onSubmit, onSkip, wrongGuesses, partialCount, partialTaxonId}: Props) {
+export function TaxonAutocomplete({onSubmit, onSkip, wrongGuesses, partialCount, withinTaxonId}: Props) {
     const [query, setQuery] = useState("");
     const [open, setOpen] = useState(false);
     const [selected, setSelected] = useState<TaxonSummary | null>(null);
@@ -38,11 +38,11 @@ export function TaxonAutocomplete({onSubmit, onSkip, wrongGuesses, partialCount,
     const containerRef = useRef<HTMLDivElement>(null);
     useClickOutside(containerRef, () => setOpen(false));
 
-    const search = useCallback((q: string) => searchTaxa(q, partialTaxonId), [partialTaxonId]);
+    const search = useCallback((q: string) => searchTaxa(q, withinTaxonId), [withinTaxonId]);
     // Once a suggestion is picked, the input holds its label rather than a search query
     const {results} = useDebouncedSearch(selected ? "" : query, search, 250);
     const suggestions = results.filter(
-        (taxon) => taxon.id !== partialTaxonId && !wrongGuesses.some((guess) => isRuledOut(taxon, guess)),
+        (taxon) => taxon.id !== withinTaxonId && !wrongGuesses.some((guess) => isRuledOut(taxon, guess)),
     );
     const wrongCount = wrongGuesses.length;
 

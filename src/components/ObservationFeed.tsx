@@ -145,6 +145,7 @@ export function ObservationFeed({searchParams, initialMode = "quiz", onBack}: Pr
                             <QuizCard
                                 key={quizObs.id}
                                 observation={quizObs}
+                                filterTaxonId={searchParams.taxon_id}
                                 onOutcome={handleOutcome}
                                 onNext={handleNext}
                             />
