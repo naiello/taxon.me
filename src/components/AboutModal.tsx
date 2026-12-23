@@ -31,7 +31,7 @@ export function AboutModal({onClose}: Props) {
             onClick={onClose}
         >
             <div
-                className="bg-neutral-900 border border-neutral-700 rounded-xl max-w-lg w-full p-6 text-sm text-neutral-300 space-y-4"
+                className="bg-neutral-900 border border-neutral-700 rounded-xl max-w-lg w-full max-h-full overflow-y-auto p-6 text-sm text-neutral-300 space-y-4"
                 onClick={(e) => e.stopPropagation()}
             >
                 <div className="flex items-center justify-between">
@@ -66,6 +66,34 @@ export function AboutModal({onClose}: Props) {
                         donating to iNaturalist
                     </ExternalLink>{" "}
                     to support their work.
+                </p>
+
+                <p>
+                    Maps are displayed with{" "}
+                    <ExternalLink href="https://leafletjs.com" className={LINK_CLASS}>
+                        Leaflet
+                    </ExternalLink>{" "}
+                    and{" "}
+                    <ExternalLink href="https://maplibre.org" className={LINK_CLASS}>
+                        MapLibre
+                    </ExternalLink>
+                    , using tiles hosted by{" "}
+                    <ExternalLink href="https://openfreemap.org" className={LINK_CLASS}>
+                        OpenFreeMap
+                    </ExternalLink>{" "}
+                    and based on the{" "}
+                    <ExternalLink href="https://www.openmaptiles.org/" className={LINK_CLASS}>
+                        OpenMapTiles
+                    </ExternalLink>{" "}
+                    schema. Map data is ©{" "}
+                    <ExternalLink href="https://www.openstreetmap.org/copyright" className={LINK_CLASS}>
+                        OpenStreetMap contributors
+                    </ExternalLink>
+                    , with terrain shading from{" "}
+                    <ExternalLink href="https://www.naturalearthdata.com" className={LINK_CLASS}>
+                        Natural Earth
+                    </ExternalLink>
+                    .
                 </p>
 
                 <p>
