@@ -2,28 +2,26 @@ import {useState} from "react";
 
 import {LocationPicker} from "./components/LocationPicker";
 import {ObservationFeed} from "./components/ObservationFeed";
-import type {AppMode, SearchParams} from "./types";
+import type {AppMode, SavedGame, SearchParams} from "./types";
+
+interface Session {
+    searchParams: SearchParams;
+    initialMode: AppMode;
+    /** The game being continued, if this isn't a new one */
+    resumedGame?: SavedGame;
+}
 
 function App() {
-    const [searchParams, setSearchParams] = useState<SearchParams | null>(null);
-    const [initialMode, setInitialMode] = useState<AppMode>("quiz");
+    const [session, setSession] = useState<Session | null>(null);
 
-    if (searchParams) {
-        return (
-            <ObservationFeed
-                searchParams={searchParams}
-                initialMode={initialMode}
-                onBack={() => setSearchParams(null)}
-            />
-        );
+    if (session) {
+        return <ObservationFeed {...session} onBack={() => setSession(null)} />;
     }
 
     return (
         <LocationPicker
-            onSelect={(params, mode) => {
-                setInitialMode(mode);
-                setSearchParams(params);
-            }}
+            onSelect={(searchParams, initialMode) => setSession({searchParams, initialMode})}
+            onResume={(game) => setSession({searchParams: game.searchParams, initialMode: "quiz", resumedGame: game})}
         />
     );
 }

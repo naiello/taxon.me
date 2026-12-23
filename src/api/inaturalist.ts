@@ -129,7 +129,12 @@ export async function searchUsers(query: string): Promise<INaturalistUser[]> {
     }));
 }
 
-export async function fetchObservations(search: SearchParams, page: number): Promise<FetchObservationsResult> {
+/** Fetches a page of observations, leaving out any in `excludeIds` */
+export async function fetchObservations(
+    search: SearchParams,
+    page: number,
+    excludeIds: number[] = [],
+): Promise<FetchObservationsResult> {
     const params = new URLSearchParams({
         quality_grade: "research",
         photos: "true",
@@ -160,15 +165,17 @@ export async function fetchObservations(search: SearchParams, page: number): Pro
     if (search.taxon_id != null) {
         params.set("taxon_id", String(search.taxon_id));
     }
-    if (search.user_ids?.length) {
-        params.set("user_id", search.user_ids.join(","));
+    if (search.users?.length) {
+        params.set("user_id", search.users.map((u) => u.id).join(","));
     }
 
     const data = await fetchResults<ApiObservationResult>("observations", params);
 
+    const excluded = new Set(excludeIds);
     const usable = data.results.filter(
         (raw): raw is ApiObservationWithTaxon =>
             raw.taxon != null &&
+            !excluded.has(raw.id) &&
             annotationIsUnsetOr(raw, ALIVE_OR_DEAD_TERM_ID, ALIVE_TERM_VALUE_ID) &&
             annotationIsUnsetOr(raw, EVIDENCE_OF_PRESENCE_TERM_ID, ORGANISM_TERM_VALUE_ID),
     );

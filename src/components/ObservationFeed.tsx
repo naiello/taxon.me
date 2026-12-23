@@ -2,7 +2,9 @@ import {type ReactNode, useCallback, useEffect, useEffectEvent, useRef, useState
 
 import {useObservations} from "../hooks/useObservations";
 import {isDesktop} from "../lib/media";
-import type {AppMode, GuessRoundOutcome, Score, SearchParams} from "../types";
+import {clearSavedGame, hasResults, loadSavedGame, saveGame} from "../lib/savedGame";
+import {describeSearchArea} from "../lib/search";
+import type {AppMode, GuessRoundOutcome, SavedGame, Score, SearchParams} from "../types";
 import {AboutButton, AboutModal} from "./AboutModal";
 import {BrowseCard} from "./BrowseCard";
 import {QuizCard} from "./QuizCard";
@@ -19,19 +21,6 @@ const MODE_OPTIONS = [
 
 const EMPTY_SCORE: Score = {correct: 0, partial: 0, incorrect: 0, skipped: 0};
 
-function describeSearchArea(params: SearchParams): string {
-    switch (params.type) {
-        case "place":
-            return params.place_name;
-        case "gps":
-            return `${params.lat.toFixed(3)}, ${params.lng.toFixed(3)} (${params.radius} km)`;
-        case "bbox":
-            return "Map area";
-        case "worldwide":
-            return "Worldwide";
-    }
-}
-
 function CenteredMessage({className = "text-neutral-500", children}: {className?: string; children: ReactNode}) {
     return <div className={`h-full flex items-center justify-center px-4 text-center ${className}`}>{children}</div>;
 }
@@ -39,43 +28,67 @@ function CenteredMessage({className = "text-neutral-500", children}: {className?
 interface Props {
     searchParams: SearchParams;
     initialMode?: AppMode;
+    /** A saved game to continue, keeping its score and leaving out the observations it already showed */
+    resumedGame?: SavedGame;
     onBack: () => void;
 }
 
-export function ObservationFeed({searchParams, initialMode = "quiz", onBack}: Props) {
-    const {observations, loading, error, hasMore, loadMore} = useObservations(searchParams);
+export function ObservationFeed({searchParams, initialMode = "quiz", resumedGame, onBack}: Props) {
+    const {observations, loading, error, hasMore, loadMore} = useObservations(searchParams, resumedGame?.seenIds);
     const containerRef = useRef<HTMLDivElement>(null);
 
     const [mode, setMode] = useState(initialMode);
     const [quizIndex, setQuizIndex] = useState(0);
-    const [score, setScore] = useState(EMPTY_SCORE);
+    const [score, setScore] = useState(resumedGame?.score ?? EMPTY_SCORE);
+    /** How many of `observations`, from the start, have been shown in either mode */
+    const [seenCount, setSeenCount] = useState(1);
+    /** Whether quiz mode has been used, as opposed to only browsing */
+    const [quizStarted, setQuizStarted] = useState(initialMode === "quiz");
     const [showAbout, setShowAbout] = useState(false);
     const [showBrowseMap, setShowBrowseMap] = useState(isDesktop);
     const quizMode = mode === "quiz";
 
     const loadMoreIfNearEnd = useCallback(() => {
+        if (quizMode) {
+            if (observations.length - quizIndex <= PREFETCH_THRESHOLD) {
+                loadMore();
+            }
+            return;
+        }
         const el = containerRef.current;
-        if (quizMode || !el) {
+        if (!el) {
             return;
         }
         const cardsFromEnd = (el.scrollHeight - el.scrollTop - el.clientHeight) / el.clientHeight;
         if (cardsFromEnd < PREFETCH_THRESHOLD) {
             loadMore();
         }
-    }, [quizMode, loadMore]);
+    }, [quizMode, quizIndex, observations.length, loadMore]);
 
-    // After each load, check again in case client-side filtering left too few cards to scroll through
+    // After each load, check again in case client-side filtering left too few observations
     useEffect(() => {
         if (!loading) {
             loadMoreIfNearEnd();
         }
     }, [loading, loadMoreIfNearEnd]);
 
+    const handleScroll = () => {
+        const el = containerRef.current;
+        if (el && el.clientHeight > 0) {
+            const index = Math.round(el.scrollTop / el.clientHeight);
+            setSeenCount((prev) => Math.max(prev, index + 1));
+        }
+        loadMoreIfNearEnd();
+    };
+
     const handleModeChange = (next: AppMode) => {
         // browse -> quiz: start the quiz at the observation currently scrolled into view
         const el = containerRef.current;
         if (next === "quiz" && el && el.clientHeight > 0) {
             setQuizIndex(Math.round(el.scrollTop / el.clientHeight));
+        }
+        if (next === "quiz") {
+            setQuizStarted(true);
         }
         setMode(next);
     };
@@ -100,13 +113,39 @@ export function ObservationFeed({searchParams, initialMode = "quiz", onBack}: Pr
     const handleNext = () => {
         const next = quizIndex + 1;
         setQuizIndex(next);
-        if (next >= observations.length - PREFETCH_THRESHOLD) {
-            loadMore();
-        }
+        setSeenCount((prev) => Math.max(prev, next + 1));
     };
 
     const quizObs = observations[quizIndex];
     const quizEnded = quizIndex >= observations.length && !hasMore && !loading;
+
+    // Save as the game progresses rather than on leaving, so it also survives the page being closed or reloaded
+    useEffect(() => {
+        if (!quizStarted || error || (observations.length === 0 && !resumedGame)) {
+            return;
+        }
+        if (quizEnded) {
+            clearSavedGame();
+            return;
+        }
+        if (observations.length === 0) {
+            return;
+        }
+        // Starting a new game shouldn't lose the progress of an earlier one until the new one has some of its own
+        if (!hasResults(score)) {
+            const existing = loadSavedGame();
+            if (existing && hasResults(existing.score)) {
+                return;
+            }
+        }
+        const newlySeenIds = observations.slice(0, seenCount).map((obs) => obs.id);
+        saveGame({
+            searchParams,
+            score,
+            seenIds: [...(resumedGame?.seenIds ?? []), ...newlySeenIds],
+            lastPlayedAt: Date.now(),
+        });
+    }, [quizStarted, error, quizEnded, observations, seenCount, score, searchParams, resumedGame]);
 
     return (
         <div className="h-full flex flex-col">
@@ -150,21 +189,19 @@ export function ObservationFeed({searchParams, initialMode = "quiz", onBack}: Pr
                                 onNext={handleNext}
                             />
                         ) : (
-                            loading && (
-                                <CenteredMessage>
-                                    <div className="animate-pulse">Loading observations...</div>
-                                </CenteredMessage>
-                            )
+                            <CenteredMessage>
+                                <div className="animate-pulse">Loading observations...</div>
+                            </CenteredMessage>
                         )}
                     </div>
 
                     <div
                         ref={containerRef}
-                        onScroll={loadMoreIfNearEnd}
+                        onScroll={handleScroll}
                         className={`flex-1 overflow-y-auto ${quizMode ? "hidden" : ""}`}
                         style={{scrollSnapType: "y mandatory"}}
                     >
-                        {observations.length === 0 && !loading && (
+                        {observations.length === 0 && !loading && !hasMore && (
                             <CenteredMessage>No observations found</CenteredMessage>
                         )}
 

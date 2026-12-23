@@ -80,13 +80,23 @@ export interface MapSelection {
 
 export type SearchArea =
     | {type: "place"; place_id: number; place_name: string}
-    | {type: "gps"; lat: number; lng: number; radius: number}
+    | {type: "gps"; lat: number; lng: number; radius: number; place_name?: string}
     | ({type: "bbox"} & BoundingBox)
     | {type: "worldwide"};
 
 export interface SearchFilters {
     taxon_id?: number;
-    user_ids?: number[];
+    users?: Pick<INaturalistUser, "id" | "login">[];
 }
 
 export type SearchParams = SearchArea & SearchFilters;
+
+/** A quiz in progress, kept in local storage so it can be resumed later */
+export interface SavedGame {
+    searchParams: SearchParams;
+    score: Score;
+    /** Observations the player has already been shown, answered or not */
+    seenIds: number[];
+    /** Milliseconds since the epoch */
+    lastPlayedAt: number;
+}

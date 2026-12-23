@@ -1,11 +1,13 @@
 import {useState} from "react";
 
-import {DEFAULT_RADIUS_KM} from "../constants";
-import type {AppMode, INaturalistUser, MapSelection, Place, SearchArea, SearchParams} from "../types";
+import {DEFAULT_RADIUS_KM, TAXON_OPTIONS} from "../constants";
+import {clearSavedGame, loadSavedGame} from "../lib/savedGame";
+import type {AppMode, INaturalistUser, MapSelection, Place, SavedGame, SearchArea, SearchParams} from "../types";
 import {AboutButton, AboutModal} from "./AboutModal";
 import {LocationMap} from "./LocationMap";
 import {MapAreaSelector} from "./MapAreaSelector";
 import {PlaceSearch} from "./PlaceSearch";
+import {ResumeBanner} from "./ResumeBanner";
 import {SegmentedControl} from "./SegmentedControl";
 import {UserAutocomplete} from "./UserAutocomplete";
 
@@ -21,20 +23,6 @@ const APP_MODE_OPTIONS = [
     {value: "quiz", label: "Quiz"},
     {value: "browse", label: "Browse"},
 ] as const;
-
-const TAXON_OPTIONS = [
-    {label: "All", taxon_id: undefined},
-    {label: "Birds", taxon_id: 3},
-    {label: "Mammals", taxon_id: 40151},
-    {label: "Plants", taxon_id: 47126},
-    {label: "Insects", taxon_id: 47158},
-    {label: "Fungi", taxon_id: 47170},
-    {label: "Reptiles", taxon_id: 26036},
-    {label: "Amphibians", taxon_id: 20978},
-    {label: "Fish", taxon_id: 47178},
-    {label: "Spiders", taxon_id: 47119},
-    {label: "Molluscs", taxon_id: 47115},
-];
 
 const INITIAL_MAP_SELECTION: MapSelection = {
     mode: "circle",
@@ -53,7 +41,9 @@ function getSearchArea(tab: Tab, place: Place | null, map: MapSelection): Search
                 return {type: "place", place_id: place.id, place_name: place.display_name};
             }
             // Places without a boundary are searched as a circle around their location
-            return place?.location ? {type: "gps", ...place.location, radius: DEFAULT_RADIUS_KM} : null;
+            return place?.location
+                ? {type: "gps", ...place.location, radius: DEFAULT_RADIUS_KM, place_name: place.display_name}
+                : null;
         case "map":
             if (map.mode === "circle") {
                 return map.center && {type: "gps", ...map.center, radius: map.radiusKm};
@@ -64,9 +54,11 @@ function getSearchArea(tab: Tab, place: Place | null, map: MapSelection): Search
 
 interface Props {
     onSelect: (params: SearchParams, mode: AppMode) => void;
+    onResume: (game: SavedGame) => void;
 }
 
-export function LocationPicker({onSelect}: Props) {
+export function LocationPicker({onSelect, onResume}: Props) {
+    const [savedGame, setSavedGame] = useState(loadSavedGame);
     const [tab, setTab] = useState<Tab>("search");
     const [selectedPlace, setSelectedPlace] = useState<Place | null>(null);
     const [mapSelection, setMapSelection] = useState(INITIAL_MAP_SELECTION);
@@ -79,14 +71,27 @@ export function LocationPicker({onSelect}: Props) {
 
     const handleSubmit = () => {
         if (area) {
-            onSelect({...area, taxon_id: taxonId, user_ids: selectedUsers.map((u) => u.id)}, appMode);
+            onSelect({...area, taxon_id: taxonId, users: selectedUsers.map(({id, login}) => ({id, login}))}, appMode);
         }
     };
 
+    const handleDismissSavedGame = () => {
+        clearSavedGame();
+        setSavedGame(null);
+    };
+
     return (
-        <div className="flex flex-col items-center w-full h-full overflow-y-auto px-5 py-8 md:justify-center">
+        <div className="flex flex-col items-center w-full h-full overflow-y-auto px-5 py-8 md:justify-center-safe">
             <h1 className="text-3xl font-bold mb-2">taxon.me</h1>
             <p className="text-neutral-400 mb-8 text-center">Test your knowledge of your local ecosystem</p>
+
+            {savedGame && (
+                <ResumeBanner
+                    game={savedGame}
+                    onResume={() => onResume(savedGame)}
+                    onDismiss={handleDismissSavedGame}
+                />
+            )}
 
             <SegmentedControl options={TAB_OPTIONS} value={tab} onChange={setTab} size="lg" className="mb-6" />
 

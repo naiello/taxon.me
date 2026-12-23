@@ -23,4 +23,5 @@ document.head.appendChild(style);
 afterEach(() => {
     cleanup();
     vi.unstubAllGlobals();
+    localStorage.clear();
 });

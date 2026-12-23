@@ -13,9 +13,9 @@ interface UseObservationsReturn {
 
 /**
  * Pages through observations matching `searchParams`, shuffling each page as it arrives.
- * `searchParams` is expected to stay the same for the lifetime of the calling component.
+ * Observations in `excludeIds` are left out. Both arguments are expected to stay the same for the lifetime of the calling component.
  */
-export function useObservations(searchParams: SearchParams): UseObservationsReturn {
+export function useObservations(searchParams: SearchParams, excludeIds?: number[]): UseObservationsReturn {
     const [observations, setObservations] = useState<Observation[]>([]);
     const [error, setError] = useState<string | null>(null);
     const [page, setPage] = useState(1);
@@ -25,7 +25,7 @@ export function useObservations(searchParams: SearchParams): UseObservationsRetu
 
     useEffect(() => {
         let cancelled = false;
-        fetchObservations(searchParams, page)
+        fetchObservations(searchParams, page, excludeIds)
             .then((result) => {
                 if (cancelled) {
                     return;
@@ -47,7 +47,7 @@ export function useObservations(searchParams: SearchParams): UseObservationsRetu
         return () => {
             cancelled = true;
         };
-    }, [searchParams, page]);
+    }, [searchParams, page, excludeIds]);
 
     const loading = loadedPage < page;
     const hasMore = error === null && fetchedCount < totalResults;

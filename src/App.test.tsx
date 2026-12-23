@@ -1,4 +1,4 @@
-import {render, screen} from "@testing-library/react";
+import {cleanup, render, screen, within} from "@testing-library/react";
 import userEvent, {type UserEvent} from "@testing-library/user-event";
 import {describe, expect, it} from "vitest";
 
@@ -217,5 +217,142 @@ describe("search", () => {
         await user.click(await screen.findByRole("button", {name: "←"}));
 
         expect(screen.getByPlaceholderText("Search for a place...")).toBeInTheDocument();
+    });
+});
+
+describe("resuming a game", () => {
+    const banner = () => screen.queryByRole("region", {name: "Resume game"});
+    const goBack = (user: UserEvent) => user.click(screen.getByRole("button", {name: "←"}));
+
+    /** Skips the current observation, returning its name */
+    async function skip(user: UserEvent) {
+        await user.click(await screen.findByRole("button", {name: "Skip"}));
+        return screen.getByRole("heading", {level: 3}).textContent;
+    }
+
+    it("describes the game that was left, even after a reload", async () => {
+        stubApi();
+        const user = userEvent.setup();
+        const {unmount} = render(<App />);
+        expect(banner()).not.toBeInTheDocument();
+        await user.type(screen.getByPlaceholderText("Search for a place..."), "Yosemite");
+        await user.click(await screen.findByRole("button", {name: /Yosemite National Park/}));
+        await user.click(screen.getByRole("button", {name: "Birds"}));
+        await user.type(screen.getByPlaceholderText("Search iNaturalist users..."), "kueda");
+        await user.click(await screen.findByRole("button", {name: /@kueda/}));
+        await user.click(screen.getByRole("button", {name: "Browse Observations"}));
+        await guess(user, "american robin");
+
+        unmount();
+        render(<App />);
+
+        expect(banner()).toHaveTextContent("Yosemite National Park (25 km) · Birds · @kueda");
+        expect(banner()).toHaveTextContent("just now");
+        expect(within(banner()!).getByTitle("Correct")).toHaveTextContent("1");
+    });
+
+    it("restores the search and score, and leaves out observations already shown", async () => {
+        const api = stubApi({observations: () => observationsResponse([robin, blueJay])});
+        const user = userEvent.setup();
+        render(<App />);
+        await user.click(screen.getByRole("button", {name: "Worldwide"}));
+        await user.click(screen.getByRole("button", {name: "Birds"}));
+        await user.click(screen.getByRole("button", {name: "Browse Observations"}));
+        const first = await skip(user);
+        await goBack(user);
+
+        await user.click(screen.getByRole("button", {name: "Resume"}));
+        const second = await skip(user);
+
+        expect([first, second].sort()).toEqual(["American Robin", "Blue Jay"]);
+        expect(api.lastObservationsQuery()?.get("taxon_id")).toBe("3");
+        for (const tally of screen.getAllByTitle("Skipped")) {
+            expect(tally).toHaveTextContent("2");
+        }
+
+        // With nothing left to show, there's no game to go back to
+        await user.click(screen.getByRole("button", {name: "Next"}));
+        expect(screen.getByText("No more observations")).toBeInTheDocument();
+        await goBack(user);
+        expect(banner()).not.toBeInTheDocument();
+    });
+
+    it("keeps loading when every observation on a page was already shown", async () => {
+        stubApi({
+            observations: (url) => ({
+                results: url.searchParams.get("page") === "1" ? [robin] : [blueJay],
+                total_results: 2,
+            }),
+        });
+        const user = userEvent.setup();
+        await startWorldwide(user);
+        expect(await skip(user)).toBe("American Robin");
+        await goBack(user);
+
+        await user.click(screen.getByRole("button", {name: "Resume"}));
+
+        expect(await skip(user)).toBe("Blue Jay");
+    });
+
+    it("forgets the game when dismissed", async () => {
+        stubApi();
+        const user = userEvent.setup();
+        await startWorldwide(user);
+        await skip(user);
+        await goBack(user);
+
+        await user.click(screen.getByRole("button", {name: "Discard saved game"}));
+        expect(banner()).not.toBeInTheDocument();
+
+        cleanup();
+        render(<App />);
+        expect(banner()).not.toBeInTheDocument();
+    });
+
+    it("keeps an earlier game's progress until a new game has a result", async () => {
+        stubApi();
+        const user = userEvent.setup();
+        await startWorldwide(user);
+        await skip(user);
+        await goBack(user);
+
+        await user.click(screen.getByRole("button", {name: "Worldwide"}));
+        await user.click(screen.getByRole("button", {name: "Birds"}));
+        await user.click(screen.getByRole("button", {name: "Browse Observations"}));
+        await screen.findByPlaceholderText("Guess the species...");
+        await goBack(user);
+        expect(banner()).toHaveTextContent("Worldwide · All groups");
+
+        await user.click(screen.getByRole("button", {name: "Worldwide"}));
+        await user.click(screen.getByRole("button", {name: "Birds"}));
+        await user.click(screen.getByRole("button", {name: "Browse Observations"}));
+        await skip(user);
+        await goBack(user);
+        expect(banner()).toHaveTextContent("Worldwide · Birds");
+    });
+
+    it("keeps the game when resuming fails to load", async () => {
+        stubApi();
+        const user = userEvent.setup();
+        await startWorldwide(user);
+        await skip(user);
+        await goBack(user);
+
+        stubApi({observations: () => new Response("Server error", {status: 500})});
+        await user.click(screen.getByRole("button", {name: "Resume"}));
+        expect(await screen.findByText(/failed/i)).toBeInTheDocument();
+        await goBack(user);
+
+        expect(banner()).toBeInTheDocument();
+    });
+
+    it("isn't offered after only browsing", async () => {
+        stubApi();
+        const user = userEvent.setup();
+        await startWorldwide(user, "Browse");
+        await screen.findByRole("heading", {name: "American Robin"});
+        await goBack(user);
+
+        expect(banner()).not.toBeInTheDocument();
     });
 });
