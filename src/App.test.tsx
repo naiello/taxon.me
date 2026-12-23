@@ -496,6 +496,24 @@ describe("browse", () => {
         expect(screen.getByRole("heading", {name: "Blue Jay"})).toBeInTheDocument();
         expect(screen.queryByText("Dead Robin")).not.toBeInTheDocument();
     });
+
+    it("links to the observation, by scientific name if there's no common name", async () => {
+        const unnamedJay = {...blueJay, taxon: {...blueJay.taxon, preferred_common_name: undefined}};
+        stubApi({observations: () => observationsResponse([robin, unnamedJay])});
+        const user = userEvent.setup();
+        await startWorldwide(user, "Browse");
+
+        const heading = await screen.findByRole("heading", {name: "American Robin"});
+        expect(within(heading).getByRole("link")).toHaveAttribute(
+            "href",
+            "https://www.inaturalist.org/observations/101",
+        );
+        const unnamedHeading = screen.getByRole("heading", {name: "Cyanocitta cristata"});
+        expect(within(unnamedHeading).getByRole("link")).toHaveAttribute(
+            "href",
+            "https://www.inaturalist.org/observations/102",
+        );
+    });
 });
 
 describe("search", () => {

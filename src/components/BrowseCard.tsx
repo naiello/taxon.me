@@ -48,17 +48,15 @@ export function BrowseCard({observation, showMap, onShowMapChange}: Props) {
             >
                 <div className="flex gap-3 items-end">
                     <div className="flex-1 min-w-0">
-                        {taxon.preferred_common_name && (
-                            <h2 className="text-xl font-bold text-white">
-                                <ExternalLink
-                                    href={observationUrl(observation.id)}
-                                    className="hover:text-neutral-200 transition-colors"
-                                >
-                                    {taxon.preferred_common_name}
-                                </ExternalLink>
-                            </h2>
-                        )}
-                        <p className="text-neutral-300 italic text-sm">{taxon.name}</p>
+                        <h2 className={`text-xl font-bold text-white ${taxon.preferred_common_name ? "" : "italic"}`}>
+                            <ExternalLink
+                                href={observationUrl(observation.id)}
+                                className="hover:text-neutral-200 transition-colors"
+                            >
+                                {taxon.preferred_common_name || taxon.name}
+                            </ExternalLink>
+                        </h2>
+                        {taxon.preferred_common_name && <p className="text-neutral-300 italic text-sm">{taxon.name}</p>}
                         {taxon.ancestors && (
                             <TaxonLineage ancestors={taxon.ancestors} className="text-neutral-400 mt-0.5" />
                         )}
