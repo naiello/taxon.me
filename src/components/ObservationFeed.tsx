@@ -216,7 +216,7 @@ export function ObservationFeed({searchParams, mode, resumedGame, onBack}: Props
                 )}
                 <AboutButton onClick={() => setShowAbout(true)} className="shrink-0" />
                 {/* On its own row on phones, where there's no room beside the buttons */}
-                {quizMode && <ScoreSummary score={score} className="flex basis-full sm:hidden" />}
+                {quizMode && <ScoreSummary score={score} className="flex basis-full justify-center sm:hidden" />}
             </div>
 
             {showAbout && <AboutModal onClose={() => setShowAbout(false)} />}
