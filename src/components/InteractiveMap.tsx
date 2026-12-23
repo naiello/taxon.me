@@ -1,8 +1,9 @@
 import L from "leaflet";
 import {useCallback, useEffect, useRef, useState} from "react";
-import {Circle, MapContainer, Marker, Rectangle, TileLayer, useMap, useMapEvents} from "react-leaflet";
+import {Circle, MapContainer, Marker, Rectangle, useMap, useMapEvents} from "react-leaflet";
 
 import type {BoundingBox, Coordinates, MapSelectionMode} from "../types";
+import {Basemap} from "./Basemap";
 
 interface InteractiveMapProps {
     mode: MapSelectionMode;
@@ -394,10 +395,9 @@ export function InteractiveMap({
             className="h-80 sm:h-96 w-full rounded-lg border border-neutral-700"
             style={{cursor: useCrosshair ? "crosshair" : undefined}}
             zoomControl={true}
-            attributionControl={false}
             whenReady={handleReady}
         >
-            <TileLayer url="https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png" />
+            <Basemap />
 
             {mapReady && mode === "circle" && <CircleHandler onCenterChange={onCenterChange} />}
             {mapReady && mode === "rectangle" && (

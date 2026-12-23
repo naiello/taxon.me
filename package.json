@@ -16,6 +16,7 @@
         "@types/lodash": "^4.17.24",
         "leaflet": "^1.9.4",
         "lodash": "^4.17.23",
+        "maplibre-gl": "^6.23.1",
         "react": "^19.2.0",
         "react-dom": "^19.2.0",
         "react-leaflet": "^5.0.0",

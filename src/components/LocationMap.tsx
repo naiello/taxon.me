@@ -1,7 +1,9 @@
 import type {GeoJsonObject} from "geojson";
 import L from "leaflet";
 import {useEffect} from "react";
-import {Circle, GeoJSON, MapContainer, TileLayer, useMap} from "react-leaflet";
+import {Circle, GeoJSON, MapContainer, useMap} from "react-leaflet";
+
+import {Basemap} from "./Basemap";
 
 interface Props {
     geojson?: GeoJsonObject;
@@ -41,9 +43,8 @@ export function LocationMap({geojson, center, radiusKm}: Props) {
             zoom={4}
             className="h-72 w-full rounded-lg border border-neutral-700"
             zoomControl={false}
-            attributionControl={false}
         >
-            <TileLayer url="https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png" />
+            <Basemap />
             {geojson && (
                 <GeoJSON
                     key={JSON.stringify(geojson)}

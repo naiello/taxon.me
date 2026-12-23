@@ -1,8 +1,9 @@
 import L from "leaflet";
 import {useEffect, useMemo} from "react";
-import {Circle, MapContainer, Marker, TileLayer, useMap} from "react-leaflet";
+import {Circle, MapContainer, Marker, useMap} from "react-leaflet";
 
 import type {Observation} from "../types";
+import {Basemap} from "./Basemap";
 
 interface Props {
     observation: Observation;
@@ -79,9 +80,8 @@ export function ObservationMap({observation, className}: Props) {
             zoom={11}
             className={className ?? "h-48 w-full rounded-lg border border-neutral-700"}
             zoomControl={false}
-            attributionControl={false}
         >
-            <TileLayer url="https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png" />
+            <Basemap />
             {isObscured && accuracy ? (
                 <Circle
                     center={[coords.lat, coords.lng]}
