@@ -1,5 +1,6 @@
 import type {GeoJsonObject} from "geojson";
 
+import {titleCaseName} from "../lib/titleCase";
 import type {
     Coordinates,
     INaturalistUser,
@@ -254,7 +255,7 @@ function mapTaxon(t: ApiTaxonResult): TaxonSummary {
         id: t.id,
         name: t.name,
         rank: t.rank ?? "",
-        preferred_common_name: t.preferred_common_name,
+        preferred_common_name: t.preferred_common_name && titleCaseName(t.preferred_common_name),
         ancestor_ids: t.ancestor_ids,
     };
 }

@@ -1,6 +1,6 @@
 import {describe, expect, it} from "vitest";
 
-import {observationsResponse, stubApi} from "../test/fakeApi";
+import {observationsResponse, robin, stubApi} from "../test/fakeApi";
 import type {SearchArea} from "../types";
 import {fetchObservations} from "./inaturalist";
 
@@ -20,5 +20,17 @@ describe("fetchObservations", () => {
 
         const query = Object.fromEntries(api.lastObservationsQuery() ?? []);
         expect(query).toMatchObject(expected);
+    });
+
+    it("capitalizes common names that the API returns in lowercase", async () => {
+        const deadnettle = {
+            ...robin,
+            taxon: {id: 55, name: "Lamium purpureum", preferred_common_name: "red deadnettle"},
+        };
+        stubApi({observations: () => observationsResponse([deadnettle])});
+
+        const {observations} = await fetchObservations({type: "worldwide"}, 1);
+
+        expect(observations[0].taxon.preferred_common_name).toBe("Red Deadnettle");
     });
 });
