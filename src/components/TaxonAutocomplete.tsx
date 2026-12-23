@@ -5,6 +5,7 @@ import {HINT_HIGHLIGHT_CLASS} from "../constants";
 import {useClickOutside} from "../hooks/useClickOutside";
 import {useDebouncedSearch} from "../hooks/useDebouncedSearch";
 import {useEnterKey} from "../hooks/useEnterKey";
+import {hasFinePointer} from "../lib/media";
 import {hasName} from "../lib/taxon";
 import type {TaxonSummary} from "../types";
 
@@ -118,6 +119,8 @@ export function TaxonAutocomplete({
         <div ref={containerRef} className="relative w-full">
             <input
                 ref={inputRef}
+                // On touch screens, the keyboard would cover the photo before the player has had a look
+                autoFocus={hasFinePointer()}
                 type="text"
                 value={query}
                 onChange={(e) => {

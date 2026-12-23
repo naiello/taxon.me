@@ -1,6 +1,6 @@
 import {cleanup, fireEvent, render, screen, within} from "@testing-library/react";
 import userEvent, {type UserEvent} from "@testing-library/user-event";
-import {describe, expect, it} from "vitest";
+import {describe, expect, it, vi} from "vitest";
 
 import App from "./App";
 import {
@@ -174,6 +174,28 @@ describe("quiz", () => {
 
         await user.keyboard("{Enter}");
         expect(screen.getByPlaceholderText("Guess the species...")).toBeInTheDocument();
+    });
+
+    it.each([
+        {device: "with a mouse", finePointer: true},
+        {device: "on a touch screen", finePointer: false},
+    ])("focuses the guess input on the next question only when it won't open a keyboard: $device", async (device) => {
+        vi.stubGlobal("matchMedia", (query: string) => ({
+            matches: query === "(pointer: fine)" && device.finePointer,
+        }));
+        stubApi({observations: () => observationsResponse([robin, blueJay])});
+        const user = userEvent.setup();
+        await startWorldwide(user);
+
+        await user.click(await screen.findByRole("button", {name: "Skip"}));
+        await user.click(screen.getByRole("button", {name: "Next"}));
+
+        const input = screen.getByPlaceholderText("Guess the species...");
+        if (device.finePointer) {
+            expect(input).toHaveFocus();
+        } else {
+            expect(input).not.toHaveFocus();
+        }
     });
 
     it("submits a picked suggestion on enter without the input being focused", async () => {

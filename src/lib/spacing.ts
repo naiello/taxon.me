@@ -2,7 +2,7 @@ import type {Observation} from "../types";
 import {speciesId} from "./taxon";
 
 /** How many other cards to show before a species can come up again */
-export const MIN_CARDS_BETWEEN_REPEATS = 5;
+export const MIN_CARDS_BETWEEN_REPEATS = 15;
 
 /**
  * Puts observations in a random order, keeping those of the same species at least `MIN_CARDS_BETWEEN_REPEATS` cards
