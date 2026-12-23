@@ -1,6 +1,15 @@
 import type {GeoJsonObject} from "geojson";
 
-import type {Coordinates, INaturalistUser, Observation, Photo, Place, SearchParams, TaxonSummary} from "../types";
+import type {
+    Coordinates,
+    INaturalistUser,
+    Observation,
+    Photo,
+    Place,
+    SearchCounts,
+    SearchParams,
+    TaxonSummary,
+} from "../types";
 
 const BASE_URL = "https://api.inaturalist.org/v1";
 const SITE_URL = "https://www.inaturalist.org";
@@ -136,20 +145,12 @@ export async function searchUsers(query: string): Promise<INaturalistUser[]> {
     }));
 }
 
-/** Fetches a page of observations, leaving out any in `excludeIds` */
-export async function fetchObservations(
-    search: SearchParams,
-    page: number,
-    excludeIds: number[] = [],
-): Promise<FetchObservationsResult> {
+/** Query parameters selecting the observations that match a search */
+function searchQuery(search: SearchParams): URLSearchParams {
     const params = new URLSearchParams({
         quality_grade: "research",
         photos: "true",
         photo_licensed: "true",
-        per_page: String(OBSERVATIONS_PER_PAGE),
-        page: String(page),
-        order: "desc",
-        order_by: "created_at",
     });
 
     switch (search.type) {
@@ -176,6 +177,38 @@ export async function fetchObservations(
     if (search.users?.length) {
         params.set("user_id", search.users.map((u) => u.id).join(","));
     }
+    return params;
+}
+
+/**
+ * Counts what matches a search, without loading any of it. The counts are slightly high, since `fetchObservations`
+ * also leaves out some observations after loading them.
+ */
+export async function fetchSearchCounts(search: SearchParams): Promise<SearchCounts> {
+    const params = searchQuery(search);
+    params.set("per_page", "0");
+    const [observations, species] = await Promise.all([
+        fetchResults("observations", params),
+        // The number of observations is still useful without the number of species
+        fetchResults("observations/species_counts", params).catch(() => null),
+    ]);
+    if (observations.total_results == null) {
+        throw new Error("Response is missing the number of observations");
+    }
+    return {observations: observations.total_results, species: species?.total_results};
+}
+
+/** Fetches a page of observations, leaving out any in `excludeIds` */
+export async function fetchObservations(
+    search: SearchParams,
+    page: number,
+    excludeIds: number[] = [],
+): Promise<FetchObservationsResult> {
+    const params = searchQuery(search);
+    params.set("per_page", String(OBSERVATIONS_PER_PAGE));
+    params.set("page", String(page));
+    params.set("order", "desc");
+    params.set("order_by", "created_at");
 
     const data = await fetchResults<ApiObservationResult>("observations", params);
 

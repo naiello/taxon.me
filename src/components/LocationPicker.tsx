@@ -8,6 +8,7 @@ import {LocationMap} from "./LocationMap";
 import {MapAreaSelector} from "./MapAreaSelector";
 import {PlaceSearch} from "./PlaceSearch";
 import {ResumeBanner} from "./ResumeBanner";
+import {SearchCount} from "./SearchCount";
 import {SegmentedControl} from "./SegmentedControl";
 import {UserAutocomplete} from "./UserAutocomplete";
 
@@ -74,9 +75,15 @@ export function LocationPicker({onSelect, onResume}: Props) {
 
     const area = getSearchArea(tab, selectedPlace, mapSelection);
 
+    const searchParams: SearchParams | null = area && {
+        ...area,
+        taxon_id: taxonId,
+        users: selectedUsers.map(({id, login}) => ({id, login})),
+    };
+
     const handleSubmit = () => {
-        if (area) {
-            onSelect({...area, taxon_id: taxonId, users: selectedUsers.map(({id, login}) => ({id, login}))}, appMode);
+        if (searchParams) {
+            onSelect(searchParams, appMode);
         }
     };
 
@@ -152,9 +159,10 @@ export function LocationPicker({onSelect, onResume}: Props) {
             </div>
 
             <div className="w-full max-w-md mt-6">
+                <SearchCount searchParams={searchParams} />
                 <button
                     onClick={handleSubmit}
-                    disabled={!area}
+                    disabled={!searchParams}
                     className="w-full px-6 py-3 bg-green-700 hover:bg-green-600 disabled:bg-neutral-700 disabled:text-neutral-500 text-white rounded-lg font-medium text-base transition-colors cursor-pointer disabled:cursor-default"
                 >
                     {APP_MODE_TEXT[appMode].startLabel}

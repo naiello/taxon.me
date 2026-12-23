@@ -110,6 +110,13 @@ export interface SearchFilters {
 
 export type SearchParams = SearchArea & SearchFilters;
 
+/** Roughly how much there is to see in a search */
+export interface SearchCounts {
+    observations: number;
+    /** Missing if it couldn't be loaded */
+    species?: number;
+}
+
 /** A quiz in progress, kept in local storage so it can be resumed later */
 export interface SavedGame {
     searchParams: SearchParams;

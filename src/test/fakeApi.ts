@@ -69,6 +69,7 @@ export function observationsResponse(observations: object[]) {
 
 const defaultRoutes: Record<string, Route> = {
     observations: () => observationsResponse([robin]),
+    "observations/species_counts": () => ({results: [], total_results: 1}),
     taxa: () => ({results: [animalia, aves, turdus, cyanocitta, robinTaxon, blueJayTaxon]}),
     "taxa/autocomplete": () => ({results: []}),
     "places/autocomplete": () => ({results: [yosemite]}),
