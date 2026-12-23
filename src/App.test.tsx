@@ -153,6 +153,27 @@ describe("quiz", () => {
         expect(seen.sort()).toEqual(["American Robin", "Blue Jay"]);
         expect(screen.getByText("No more observations")).toBeInTheDocument();
     });
+
+    it("fetches more observations rather than repeating a species", async () => {
+        const secondRobin = {...robin, id: 201};
+        stubApi({
+            observations: (url) => ({
+                results: url.searchParams.get("page") === "1" ? [robin, secondRobin] : [blueJay],
+                total_results: 3,
+            }),
+        });
+        const user = userEvent.setup();
+        await startWorldwide(user);
+
+        const seen = [];
+        for (let i = 0; i < 3; i++) {
+            await user.click(await screen.findByRole("button", {name: "Skip"}));
+            seen.push(screen.getByRole("heading", {level: 3}).textContent);
+            await user.click(screen.getByRole("button", {name: "Next"}));
+        }
+
+        expect(seen).toEqual(["American Robin", "Blue Jay", "American Robin"]);
+    });
 });
 
 describe("browse", () => {
@@ -289,6 +310,20 @@ describe("resuming a game", () => {
         expect(await skip(user)).toBe("American Robin");
         await goBack(user);
 
+        await user.click(screen.getByRole("button", {name: "Resume"}));
+
+        expect(await skip(user)).toBe("Blue Jay");
+    });
+
+    it("doesn't start with the species shown last", async () => {
+        const secondRobin = {...robin, id: 201};
+        stubApi({observations: () => observationsResponse([robin])});
+        const user = userEvent.setup();
+        await startWorldwide(user);
+        await skip(user);
+        await goBack(user);
+
+        stubApi({observations: () => observationsResponse([robin, secondRobin, blueJay])});
         await user.click(screen.getByRole("button", {name: "Resume"}));
 
         expect(await skip(user)).toBe("Blue Jay");

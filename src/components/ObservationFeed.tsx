@@ -4,6 +4,8 @@ import {useObservations} from "../hooks/useObservations";
 import {isDesktop} from "../lib/media";
 import {clearSavedGame, hasResults, loadSavedGame, saveGame} from "../lib/savedGame";
 import {describeSearchArea} from "../lib/search";
+import {MIN_CARDS_BETWEEN_REPEATS, hasEarlyRepeat} from "../lib/spacing";
+import {speciesId} from "../lib/taxon";
 import type {AppMode, GuessRoundOutcome, SavedGame, Score, SearchParams} from "../types";
 import {AboutButton, AboutModal} from "./AboutModal";
 import {BrowseCard} from "./BrowseCard";
@@ -13,6 +15,11 @@ import {SegmentedControl} from "./SegmentedControl";
 
 /** Start fetching the next page when fewer than this many observations remain */
 const PREFETCH_THRESHOLD = 5;
+/**
+ * When a species is about to repeat too soon, look for others by fetching more pages, up to this many unseen
+ * observations. Limits the requests made when there's little variety to find, e.g. in a search for a single species.
+ */
+const MAX_UNSEEN_FOR_VARIETY = 300;
 
 const MODE_OPTIONS = [
     {value: "quiz", label: "Quiz"},
@@ -34,9 +41,6 @@ interface Props {
 }
 
 export function ObservationFeed({searchParams, initialMode = "quiz", resumedGame, onBack}: Props) {
-    const {observations, loading, error, hasMore, loadMore} = useObservations(searchParams, resumedGame?.seenIds);
-    const containerRef = useRef<HTMLDivElement>(null);
-
     const [mode, setMode] = useState(initialMode);
     const [quizIndex, setQuizIndex] = useState(0);
     const [score, setScore] = useState(resumedGame?.score ?? EMPTY_SCORE);
@@ -48,9 +52,17 @@ export function ObservationFeed({searchParams, initialMode = "quiz", resumedGame
     const [showBrowseMap, setShowBrowseMap] = useState(isDesktop);
     const quizMode = mode === "quiz";
 
+    // While browsing, the card after the last seen one can already be partly scrolled into view, so keep it in place too
+    const fixedCount = quizMode ? seenCount : seenCount + 1;
+    const {observations, loading, error, hasMore, loadMore} = useObservations(searchParams, fixedCount, resumedGame);
+    const containerRef = useRef<HTMLDivElement>(null);
+
     const loadMoreIfNearEnd = useCallback(() => {
         if (quizMode) {
-            if (observations.length - quizIndex <= PREFETCH_THRESHOLD) {
+            const needsVariety =
+                observations.length - seenCount < MAX_UNSEEN_FOR_VARIETY &&
+                hasEarlyRepeat(observations, seenCount, PREFETCH_THRESHOLD, resumedGame?.recentSpeciesIds);
+            if (observations.length - quizIndex <= PREFETCH_THRESHOLD || needsVariety) {
                 loadMore();
             }
             return;
@@ -63,7 +75,7 @@ export function ObservationFeed({searchParams, initialMode = "quiz", resumedGame
         if (cardsFromEnd < PREFETCH_THRESHOLD) {
             loadMore();
         }
-    }, [quizMode, quizIndex, observations.length, loadMore]);
+    }, [quizMode, quizIndex, seenCount, observations, loadMore, resumedGame]);
 
     // After each load, check again in case client-side filtering left too few observations
     useEffect(() => {
@@ -138,11 +150,15 @@ export function ObservationFeed({searchParams, initialMode = "quiz", resumedGame
                 return;
             }
         }
-        const newlySeenIds = observations.slice(0, seenCount).map((obs) => obs.id);
+        const newlySeen = observations.slice(0, seenCount);
         saveGame({
             searchParams,
             score,
-            seenIds: [...(resumedGame?.seenIds ?? []), ...newlySeenIds],
+            seenIds: [...(resumedGame?.seenIds ?? []), ...newlySeen.map((obs) => obs.id)],
+            recentSpeciesIds: [
+                ...(resumedGame?.recentSpeciesIds ?? []),
+                ...newlySeen.map((obs) => speciesId(obs.taxon)),
+            ].slice(-MIN_CARDS_BETWEEN_REPEATS),
             lastPlayedAt: Date.now(),
         });
     }, [quizStarted, error, quizEnded, observations, seenCount, score, searchParams, resumedGame]);

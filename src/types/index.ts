@@ -97,6 +97,8 @@ export interface SavedGame {
     score: Score;
     /** Observations the player has already been shown, answered or not */
     seenIds: number[];
+    /** Species of the last few observations shown, most recent last. Missing from older saves. */
+    recentSpeciesIds?: number[];
     /** Milliseconds since the epoch */
     lastPlayedAt: number;
 }

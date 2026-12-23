@@ -1,7 +1,9 @@
-import {useCallback, useEffect, useState} from "react";
+import {useCallback, useEffect, useEffectEvent, useState} from "react";
 
 import {fetchObservations} from "../api/inaturalist";
-import type {Observation, SearchParams} from "../types";
+import {shuffleWithSpacing} from "../lib/spacing";
+import {speciesId} from "../lib/taxon";
+import type {Observation, SavedGame, SearchParams} from "../types";
 
 interface UseObservationsReturn {
     observations: Observation[];
@@ -12,16 +14,34 @@ interface UseObservationsReturn {
 }
 
 /**
- * Pages through observations matching `searchParams`, shuffling each page as it arrives.
- * Observations in `excludeIds` are left out. Both arguments are expected to stay the same for the lifetime of the calling component.
+ * Pages through observations matching `searchParams`, in a random order that spaces out those of the same species.
+ * Each page that arrives is mixed in with the loaded observations after the first `fixedCount`, which stay in place.
+ *
+ * Observations already shown in `resumedGame` are left out. `searchParams` and `resumedGame` are expected to stay the
+ * same for the lifetime of the calling component.
  */
-export function useObservations(searchParams: SearchParams, excludeIds?: number[]): UseObservationsReturn {
+export function useObservations(
+    searchParams: SearchParams,
+    fixedCount: number,
+    resumedGame?: SavedGame,
+): UseObservationsReturn {
+    const excludeIds = resumedGame?.seenIds;
     const [observations, setObservations] = useState<Observation[]>([]);
     const [error, setError] = useState<string | null>(null);
     const [page, setPage] = useState(1);
     const [loadedPage, setLoadedPage] = useState(0);
     const [totalResults, setTotalResults] = useState(0);
     const [fetchedCount, setFetchedCount] = useState(0);
+
+    const addObservations = useEffectEvent((added: Observation[]) => {
+        const fixed = observations.slice(0, fixedCount);
+        const recentSpeciesIds = [
+            ...(resumedGame?.recentSpeciesIds ?? []),
+            ...fixed.map((obs) => speciesId(obs.taxon)),
+        ];
+        const upcoming = [...observations.slice(fixedCount), ...added];
+        setObservations([...fixed, ...shuffleWithSpacing(upcoming, recentSpeciesIds)]);
+    });
 
     useEffect(() => {
         let cancelled = false;
@@ -30,7 +50,7 @@ export function useObservations(searchParams: SearchParams, excludeIds?: number[
                 if (cancelled) {
                     return;
                 }
-                setObservations((prev) => [...prev, ...shuffle(result.observations)]);
+                addObservations(result.observations);
                 setTotalResults(result.total_results);
                 setFetchedCount((prev) => prev + result.raw_count);
             })
@@ -60,13 +80,4 @@ export function useObservations(searchParams: SearchParams, excludeIds?: number[
     }, [hasMore, loading, page]);
 
     return {observations, loading, error, hasMore, loadMore};
-}
-
-function shuffle<T>(items: T[]): T[] {
-    const result = [...items];
-    for (let i = result.length - 1; i > 0; i--) {
-        const j = Math.floor(Math.random() * (i + 1));
-        [result[i], result[j]] = [result[j], result[i]];
-    }
-    return result;
 }
