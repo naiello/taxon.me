@@ -1,7 +1,6 @@
 import {Fragment, useState} from "react";
 
-import {TAXON_OPTIONS} from "../constants";
-import {describeSearchArea} from "../lib/search";
+import {describeFilters, describeSearchArea} from "../lib/search";
 import {formatTimeAgo} from "../lib/time";
 import type {SavedGame} from "../types";
 import {ScoreSummary} from "./ScoreSummary";
@@ -16,12 +15,11 @@ export function ResumeBanner({game, onResume, onDismiss}: Props) {
     const {searchParams, score, lastPlayedAt} = game;
     const [lastPlayed] = useState(() => formatTimeAgo(lastPlayedAt));
 
-    const group = TAXON_OPTIONS.find((opt) => opt.taxon_id === searchParams.taxon_id);
     const details = [
         describeSearchArea(searchParams),
-        searchParams.taxon_id == null ? "All groups" : group?.label,
-        ...(searchParams.users ?? []).map((u) => `@${u.login}`),
-    ].filter((detail) => detail != null);
+        ...(searchParams.taxon_id == null ? ["All groups"] : []),
+        ...describeFilters(searchParams).map(({label}) => label),
+    ];
 
     return (
         <section

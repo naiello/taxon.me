@@ -1,14 +1,16 @@
-import {type ReactNode, useCallback, useEffect, useEffectEvent, useRef, useState} from "react";
+import {Fragment, type ReactNode, useCallback, useEffect, useEffectEvent, useRef, useState} from "react";
 
+import {userUrl} from "../api/inaturalist";
 import {useObservations} from "../hooks/useObservations";
 import {isDesktop} from "../lib/media";
 import {clearSavedGame, hasResults, loadSavedGame, saveGame} from "../lib/savedGame";
-import {describeSearchArea} from "../lib/search";
+import {describeFilters, describeSearchArea} from "../lib/search";
 import {MIN_CARDS_BETWEEN_REPEATS, hasEarlyRepeat} from "../lib/spacing";
 import {speciesId} from "../lib/taxon";
 import type {AppMode, GuessRoundOutcome, SavedGame, Score, SearchParams} from "../types";
 import {AboutButton, AboutModal} from "./AboutModal";
 import {BrowseCard} from "./BrowseCard";
+import {ExternalLink} from "./ExternalLink";
 import {QuizCard} from "./QuizCard";
 import {ScoreSummary} from "./ScoreSummary";
 import {SegmentedControl} from "./SegmentedControl";
@@ -163,6 +165,8 @@ export function ObservationFeed({searchParams, initialMode = "quiz", resumedGame
         });
     }, [quizStarted, error, quizEnded, observations, seenCount, score, searchParams, resumedGame]);
 
+    const filters = describeFilters(searchParams);
+
     return (
         <div className="h-full flex flex-col">
             {/* Header */}
@@ -175,6 +179,28 @@ export function ObservationFeed({searchParams, initialMode = "quiz", resumedGame
                 </button>
                 <div className="flex flex-col flex-1 min-w-0">
                     <span className="text-base text-neutral-300 truncate">{describeSearchArea(searchParams)}</span>
+                    {filters.length > 0 && (
+                        <span
+                            title={filters.map(({label}) => label).join(" · ")}
+                            className="text-sm text-neutral-400 truncate"
+                        >
+                            {filters.map(({label, login}, i) => (
+                                <Fragment key={label}>
+                                    {i > 0 && " · "}
+                                    {login ? (
+                                        <ExternalLink
+                                            href={userUrl(login)}
+                                            className="hover:text-white transition-colors"
+                                        >
+                                            {label}
+                                        </ExternalLink>
+                                    ) : (
+                                        label
+                                    )}
+                                </Fragment>
+                            ))}
+                        </span>
+                    )}
                     {quizMode && <ScoreSummary score={score} className="flex sm:hidden" />}
                 </div>
                 {quizMode && <ScoreSummary score={score} className="hidden sm:flex" />}

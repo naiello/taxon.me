@@ -220,6 +220,21 @@ describe("search", () => {
         const query = api.lastObservationsQuery();
         expect(query?.get("taxon_id")).toBe("3");
         expect(query?.get("user_id")).toBe("477");
+        expect(screen.getByTitle("Birds · @kueda")).toHaveTextContent("Birds · @kueda");
+        expect(screen.getByRole("link", {name: "@kueda"})).toHaveAttribute(
+            "href",
+            "https://www.inaturalist.org/people/kueda",
+        );
+    });
+
+    it("only describes the filters that were chosen", async () => {
+        stubApi();
+        const user = userEvent.setup();
+        await startWorldwide(user);
+
+        await screen.findByPlaceholderText("Guess the species...");
+        expect(screen.getByText("Worldwide")).toBeInTheDocument();
+        expect(screen.queryByText(/All groups/)).not.toBeInTheDocument();
     });
 
     it("shows an error when observations can't be loaded", async () => {
