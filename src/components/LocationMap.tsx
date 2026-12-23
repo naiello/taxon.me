@@ -1,65 +1,44 @@
-import type {GeoJsonObject} from "geojson";
 import L from "leaflet";
-import {useEffect} from "react";
-import {Circle, GeoJSON, MapContainer, useMap} from "react-leaflet";
+import {useMemo} from "react";
+import {Circle, GeoJSON, MapContainer} from "react-leaflet";
 
+import {DEFAULT_RADIUS_KM} from "../constants";
+import {BLUE, GREEN, areaStyle, circleBounds} from "../lib/map";
+import type {Place} from "../types";
 import {Basemap} from "./Basemap";
+import {FitBounds} from "./FitBounds";
 
 interface Props {
-    geojson?: GeoJsonObject;
-    center?: {lat: number; lng: number};
-    radiusKm?: number;
+    place: Place;
 }
 
-function MapBoundsUpdater({geojson, center, radiusKm}: Props) {
-    const map = useMap();
+/** Preview of a place: its boundary if it has one, otherwise a default-radius circle around its location */
+export function LocationMap({place}: Props) {
+    const {geometry_geojson: geojson, location} = place;
+    const geojsonBounds = useMemo(() => (geojson ? L.geoJSON(geojson).getBounds() : undefined), [geojson]);
+    const radiusM = DEFAULT_RADIUS_KM * 1000;
 
-    useEffect(() => {
-        if (geojson) {
-            const layer = L.geoJSON(geojson);
-            const bounds = layer.getBounds();
-            if (bounds.isValid()) {
-                map.fitBounds(bounds, {padding: [20, 20]});
-            }
-        } else if (center) {
-            if (radiusKm) {
-                const bounds = L.latLng(center.lat, center.lng).toBounds(radiusKm * 2000);
-                map.fitBounds(bounds, {padding: [20, 20]});
-            } else {
-                map.setView([center.lat, center.lng], 10);
-            }
-        }
-    }, [map, geojson, center, radiusKm]);
-
-    return null;
-}
-
-export function LocationMap({geojson, center, radiusKm}: Props) {
-    const defaultCenter: [number, number] = center ? [center.lat, center.lng] : [0, 0];
+    let bounds: L.LatLngBounds | undefined;
+    if (geojsonBounds?.isValid()) {
+        bounds = geojsonBounds;
+    } else if (location) {
+        bounds = circleBounds(location, radiusM);
+    }
 
     return (
         <MapContainer
-            center={defaultCenter}
+            center={location ?? [0, 0]}
             zoom={4}
             className="h-72 w-full rounded-lg border border-neutral-700"
             zoomControl={false}
         >
             <Basemap />
-            {geojson && (
-                <GeoJSON
-                    key={JSON.stringify(geojson)}
-                    data={geojson}
-                    style={{color: "#22c55e", weight: 2, fillOpacity: 0.15}}
-                />
+            {geojson ? (
+                <GeoJSON key={place.id} data={geojson} style={areaStyle(GREEN)} />
+            ) : (
+                location && <Circle center={location} radius={radiusM} pathOptions={areaStyle(BLUE)} />
             )}
-            {!geojson && center && (
-                <Circle
-                    center={[center.lat, center.lng]}
-                    radius={(radiusKm ?? 25) * 1000}
-                    pathOptions={{color: "#3b82f6", weight: 2, fillOpacity: 0.15}}
-                />
-            )}
-            <MapBoundsUpdater geojson={geojson} center={center} radiusKm={radiusKm} />
+            {bounds && <FitBounds bounds={bounds} />}
         </MapContainer>
     );
 }

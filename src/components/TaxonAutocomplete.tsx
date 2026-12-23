@@ -1,52 +1,30 @@
-import {useEffect, useRef, useState} from "react";
+import {useCallback, useEffect, useRef, useState} from "react";
 
 import {searchTaxa} from "../api/inaturalist";
+import {useClickOutside} from "../hooks/useClickOutside";
+import {useDebouncedSearch} from "../hooks/useDebouncedSearch";
 import type {TaxonSummary} from "../types";
 
 interface Props {
     onSubmit: (suggestion: TaxonSummary | null, rawText: string) => void;
-    disabled: boolean;
-    onShowAnswer?: () => void;
-    wrongCount?: number;
-    partialCount?: number;
+    onSkip: () => void;
+    wrongCount: number;
+    partialCount: number;
+    /** Restricts suggestions to descendants of this taxon */
     partialTaxonId?: number;
 }
 
-export function TaxonAutocomplete({
-    onSubmit,
-    disabled,
-    onShowAnswer,
-    wrongCount = 0,
-    partialCount = 0,
-    partialTaxonId,
-}: Props) {
+export function TaxonAutocomplete({onSubmit, onSkip, wrongCount, partialCount, partialTaxonId}: Props) {
     const [query, setQuery] = useState("");
-    const [results, setResults] = useState<TaxonSummary[]>([]);
-    const [showDropdown, setShowDropdown] = useState(false);
+    const [open, setOpen] = useState(false);
     const [selected, setSelected] = useState<TaxonSummary | null>(null);
     const [flashClass, setFlashClass] = useState<string | null>(null);
-    const debounceRef = useRef<ReturnType<typeof setTimeout>>(undefined);
     const containerRef = useRef<HTMLDivElement>(null);
+    useClickOutside(containerRef, () => setOpen(false));
 
-    useEffect(() => {
-        if (!query.trim() || selected) {
-            return;
-        }
-
-        clearTimeout(debounceRef.current);
-        debounceRef.current = setTimeout(async () => {
-            try {
-                const taxa = await searchTaxa(query, partialTaxonId);
-                setResults(taxa);
-                setShowDropdown(taxa.length > 0);
-            } catch {
-                setResults([]);
-                setShowDropdown(false);
-            }
-        }, 250);
-
-        return () => clearTimeout(debounceRef.current);
-    }, [query, selected, partialTaxonId]);
+    const search = useCallback((q: string) => searchTaxa(q, partialTaxonId), [partialTaxonId]);
+    // Once a suggestion is picked, the input holds its label rather than a search query
+    const {results} = useDebouncedSearch(selected ? "" : query, search, 250);
 
     const triggerFlash = (cls: string) => {
         setFlashClass(cls);
@@ -63,27 +41,17 @@ export function TaxonAutocomplete({
     }, [wrongCount]);
 
     useEffect(() => {
-        if (!partialCount) {
+        if (partialCount === 0) {
             return;
         }
         // eslint-disable-next-line react-hooks/set-state-in-effect
         return triggerFlash("flash-blue");
     }, [partialCount]);
 
-    useEffect(() => {
-        const handleClickOutside = (e: MouseEvent) => {
-            if (containerRef.current && !containerRef.current.contains(e.target as Node)) {
-                setShowDropdown(false);
-            }
-        };
-        document.addEventListener("mousedown", handleClickOutside);
-        return () => document.removeEventListener("mousedown", handleClickOutside);
-    }, []);
-
     const handleSelect = (taxon: TaxonSummary) => {
         setSelected(taxon);
         setQuery(taxon.preferred_common_name ? `${taxon.preferred_common_name} (${taxon.name})` : taxon.name);
-        setShowDropdown(false);
+        setOpen(false);
     };
 
     const handleSubmit = () => {
@@ -93,8 +61,7 @@ export function TaxonAutocomplete({
         onSubmit(selected, query.trim());
         setQuery("");
         setSelected(null);
-        setResults([]);
-        setShowDropdown(false);
+        setOpen(false);
     };
 
     const handleKeyDown = (e: React.KeyboardEvent) => {
@@ -112,23 +79,15 @@ export function TaxonAutocomplete({
                 onChange={(e) => {
                     setQuery(e.target.value);
                     setSelected(null);
-                    if (!e.target.value.trim()) {
-                        setResults([]);
-                        setShowDropdown(false);
-                    }
+                    setOpen(true);
                 }}
                 onKeyDown={handleKeyDown}
-                onFocus={() => {
-                    if (results.length > 0 && !selected) {
-                        setShowDropdown(true);
-                    }
-                }}
+                onFocus={() => setOpen(true)}
                 placeholder="Guess the species..."
-                disabled={disabled}
-                className={`w-full px-4 py-3 bg-neutral-800 border border-neutral-700 rounded-lg text-white placeholder-neutral-500 focus:outline-none focus:border-neutral-500 text-base disabled:opacity-50 mb-2 ${flashClass ?? ""}`}
+                className={`w-full px-4 py-3 bg-neutral-800 border border-neutral-700 rounded-lg text-white placeholder-neutral-500 focus:outline-none focus:border-neutral-500 text-base mb-2 ${flashClass ?? ""}`}
             />
-            {/* Dropdown below input */}
-            {showDropdown && (
+            {/* Dropdown above the input on mobile, below on desktop */}
+            {open && results.length > 0 && (
                 <div className="absolute bottom-full left-0 right-0 mb-1 lg:bottom-auto lg:top-full lg:mb-0 lg:mt-1 z-[1000] bg-neutral-800 border border-neutral-700 rounded-lg overflow-hidden max-h-64 overflow-y-auto">
                     {results.map((taxon) => (
                         <button
@@ -146,17 +105,15 @@ export function TaxonAutocomplete({
                 </div>
             )}
             <div className="flex gap-2">
-                {onShowAnswer && (
-                    <button
-                        onClick={onShowAnswer}
-                        className="flex-1 py-3 text-white bg-yellow-700 hover:bg-yellow-600 rounded-lg text-base transition-colors cursor-pointer"
-                    >
-                        Skip
-                    </button>
-                )}
+                <button
+                    onClick={onSkip}
+                    className="flex-1 py-3 text-white bg-yellow-700 hover:bg-yellow-600 rounded-lg text-base transition-colors cursor-pointer"
+                >
+                    Skip
+                </button>
                 <button
                     onClick={handleSubmit}
-                    disabled={disabled || !query.trim()}
+                    disabled={!query.trim()}
                     className="flex-1 py-3 bg-green-700 hover:bg-green-600 disabled:bg-neutral-700 disabled:text-neutral-500 text-white rounded-lg text-base font-medium transition-colors cursor-pointer disabled:cursor-default"
                 >
                     Guess

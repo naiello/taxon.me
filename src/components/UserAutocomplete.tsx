@@ -1,6 +1,8 @@
-import {useEffect, useRef, useState} from "react";
+import {useRef, useState} from "react";
 
 import {searchUsers} from "../api/inaturalist";
+import {useClickOutside} from "../hooks/useClickOutside";
+import {useDebouncedSearch} from "../hooks/useDebouncedSearch";
 import type {INaturalistUser} from "../types";
 
 interface Props {
@@ -10,48 +12,18 @@ interface Props {
 
 export function UserAutocomplete({selectedUsers, onChange}: Props) {
     const [query, setQuery] = useState("");
-    const [results, setResults] = useState<INaturalistUser[]>([]);
-    const [showDropdown, setShowDropdown] = useState(false);
-    const debounceRef = useRef<ReturnType<typeof setTimeout>>(undefined);
+    const [open, setOpen] = useState(false);
     const containerRef = useRef<HTMLDivElement>(null);
+    const {results} = useDebouncedSearch(query, searchUsers);
+    useClickOutside(containerRef, () => setOpen(false));
 
-    useEffect(() => {
-        if (!query.trim()) {
-            return;
-        }
-
-        clearTimeout(debounceRef.current);
-        debounceRef.current = setTimeout(async () => {
-            try {
-                const users = await searchUsers(query);
-                const selectedIds = new Set(selectedUsers.map((u) => u.id));
-                const filtered = users.filter((u) => !selectedIds.has(u.id));
-                setResults(filtered);
-                setShowDropdown(filtered.length > 0);
-            } catch {
-                setResults([]);
-                setShowDropdown(false);
-            }
-        }, 300);
-
-        return () => clearTimeout(debounceRef.current);
-    }, [query, selectedUsers]);
-
-    useEffect(() => {
-        const handleClickOutside = (e: MouseEvent) => {
-            if (containerRef.current && !containerRef.current.contains(e.target as Node)) {
-                setShowDropdown(false);
-            }
-        };
-        document.addEventListener("mousedown", handleClickOutside);
-        return () => document.removeEventListener("mousedown", handleClickOutside);
-    }, []);
+    const selectedIds = new Set(selectedUsers.map((u) => u.id));
+    const options = results.filter((u) => !selectedIds.has(u.id));
 
     const handleSelect = (user: INaturalistUser) => {
         onChange([...selectedUsers, user]);
         setQuery("");
-        setResults([]);
-        setShowDropdown(false);
+        setOpen(false);
     };
 
     const handleRemove = (userId: number) => {
@@ -85,23 +57,16 @@ export function UserAutocomplete({selectedUsers, onChange}: Props) {
                 value={query}
                 onChange={(e) => {
                     setQuery(e.target.value);
-                    if (!e.target.value.trim()) {
-                        setResults([]);
-                        setShowDropdown(false);
-                    }
+                    setOpen(true);
                 }}
-                onFocus={() => {
-                    if (results.length > 0) {
-                        setShowDropdown(true);
-                    }
-                }}
+                onFocus={() => setOpen(true)}
                 placeholder="Search iNaturalist users..."
                 className="w-full px-4 py-2.5 bg-neutral-800 border border-neutral-700 rounded-lg text-white placeholder-neutral-500 focus:outline-none focus:border-neutral-500 text-sm"
             />
 
-            {showDropdown && (
+            {open && options.length > 0 && (
                 <ul className="absolute top-full left-0 right-0 mt-1 z-10 bg-neutral-800 border border-neutral-700 rounded-lg overflow-hidden max-h-64 overflow-y-auto">
-                    {results.map((user) => (
+                    {options.map((user) => (
                         <li key={user.id}>
                             <button
                                 onClick={() => handleSelect(user)}

@@ -1,31 +1,33 @@
 import L from "leaflet";
-import {useCallback, useEffect, useRef, useState} from "react";
+import {type Dispatch, type SetStateAction, useEffect, useEffectEvent, useRef, useState} from "react";
 import {Circle, MapContainer, Marker, Rectangle, useMap, useMapEvents} from "react-leaflet";
 
-import type {BoundingBox, Coordinates, MapSelectionMode} from "../types";
+import {MAX_RADIUS_KM, MIN_RADIUS_KM} from "../constants";
+import {BLUE, areaStyle, boundingBoxToLatLngBounds, circleBounds, dotIcon, latLngBoundsToBoundingBox} from "../lib/map";
+import type {BoundingBox, Coordinates, MapSelection} from "../types";
 import {Basemap} from "./Basemap";
+import {FitBounds} from "./FitBounds";
 
 interface InteractiveMapProps {
-    mode: MapSelectionMode;
-    center: Coordinates | null;
-    radiusKm: number;
-    onCenterChange: (center: Coordinates) => void;
-    onRadiusChange: (radiusKm: number) => void;
-    bounds: BoundingBox | null;
-    onBoundsChange: (bounds: BoundingBox) => void;
+    selection: MapSelection;
+    onChange: Dispatch<SetStateAction<MapSelection>>;
     drawingEnabled: boolean;
     onDrawComplete: () => void;
 }
 
-const MIN_RADIUS_KM = 5;
-const MAX_RADIUS_KM = 1000;
+/** Drags shorter than this many pixels are treated as accidental taps/clicks */
+const MIN_DRAW_DISTANCE_PX = 10;
 
-const markerIcon = L.divIcon({
-    className: "",
-    html: '<div style="width:14px;height:14px;background:#3b82f6;border:2px solid white;border-radius:50%;box-shadow:0 1px 4px rgba(0,0,0,0.4)"></div>',
-    iconSize: [14, 14],
-    iconAnchor: [7, 7],
-});
+const markerIcon = dotIcon(14);
+
+function getContainerPoint(map: L.Map, clientX: number, clientY: number): L.Point {
+    const rect = map.getContainer().getBoundingClientRect();
+    return L.point(clientX - rect.left, clientY - rect.top);
+}
+
+function clientToLatLng(map: L.Map, clientX: number, clientY: number): L.LatLng {
+    return map.containerPointToLatLng(getContainerPoint(map, clientX, clientY));
+}
 
 function CircleHandler({onCenterChange}: {onCenterChange: (c: Coordinates) => void}) {
     useMapEvents({
@@ -47,83 +49,45 @@ function CircleResizeHandler({
 }) {
     const map = useMap();
     const resizing = useRef(false);
-    const centerRef = useRef(center);
-    const onRadiusChangeRef = useRef(onRadiusChange);
+    const circleRef = useRef<L.Circle | null>(null);
 
-    useEffect(() => {
-        centerRef.current = center;
-    }, [center]);
-
-    useEffect(() => {
-        onRadiusChangeRef.current = onRadiusChange;
-    }, [onRadiusChange]);
-
-    const computeRadiusKm = useCallback(
-        (clientX: number, clientY: number) => {
-            const pt = getContainerPoint(map, clientX, clientY);
-            const latlng = map.containerPointToLatLng(pt);
-            const centerLatLng = L.latLng(centerRef.current.lat, centerRef.current.lng);
-            const distM = centerLatLng.distanceTo(latlng);
-            return Math.max(MIN_RADIUS_KM, Math.min(MAX_RADIUS_KM, Math.round(distM / 1000)));
-        },
-        [map],
-    );
+    const resizeTo = useEffectEvent((clientX: number, clientY: number) => {
+        const distM = L.latLng(center).distanceTo(clientToLatLng(map, clientX, clientY));
+        onRadiusChange(Math.max(MIN_RADIUS_KM, Math.min(MAX_RADIUS_KM, Math.round(distM / 1000))));
+    });
 
     // Attach resize listeners to document so dragging outside the circle still works
     useEffect(() => {
         const onMouseMove = (e: MouseEvent) => {
-            if (!resizing.current) {
-                return;
+            if (resizing.current) {
+                resizeTo(e.clientX, e.clientY);
             }
-            onRadiusChangeRef.current(computeRadiusKm(e.clientX, e.clientY));
-        };
-        const onMouseUp = () => {
-            if (!resizing.current) {
-                return;
-            }
-            resizing.current = false;
-            map.dragging.enable();
         };
         const onTouchMove = (e: TouchEvent) => {
-            if (!resizing.current) {
-                return;
+            if (resizing.current) {
+                e.preventDefault();
+                resizeTo(e.touches[0].clientX, e.touches[0].clientY);
             }
-            e.preventDefault();
-            const t = e.touches[0];
-            onRadiusChangeRef.current(computeRadiusKm(t.clientX, t.clientY));
         };
-        const onTouchEnd = () => {
-            if (!resizing.current) {
-                return;
+        const endResize = () => {
+            if (resizing.current) {
+                resizing.current = false;
+                map.dragging.enable();
             }
-            resizing.current = false;
-            map.dragging.enable();
         };
 
         document.addEventListener("mousemove", onMouseMove);
-        document.addEventListener("mouseup", onMouseUp);
+        document.addEventListener("mouseup", endResize);
         document.addEventListener("touchmove", onTouchMove, {passive: false});
-        document.addEventListener("touchend", onTouchEnd);
+        document.addEventListener("touchend", endResize);
 
         return () => {
             document.removeEventListener("mousemove", onMouseMove);
-            document.removeEventListener("mouseup", onMouseUp);
+            document.removeEventListener("mouseup", endResize);
             document.removeEventListener("touchmove", onTouchMove);
-            document.removeEventListener("touchend", onTouchEnd);
+            document.removeEventListener("touchend", endResize);
         };
-    }, [map, computeRadiusKm]);
-
-    const startResize = useCallback(() => {
-        resizing.current = true;
-        map.dragging.disable();
     }, [map]);
-
-    const circleRef = useRef<L.Circle | null>(null);
-    const startResizeRef = useRef(startResize);
-
-    useEffect(() => {
-        startResizeRef.current = startResize;
-    }, [startResize]);
 
     // Attach native mousedown + touchstart to the SVG element to intercept before Leaflet's drag handler
     useEffect(() => {
@@ -132,18 +96,19 @@ function CircleResizeHandler({
             return;
         }
 
-        const onPointerDown = (e: Event) => {
+        const startResize = (e: Event) => {
             e.preventDefault();
             e.stopPropagation();
-            startResizeRef.current();
+            resizing.current = true;
+            map.dragging.disable();
         };
 
-        el.addEventListener("mousedown", onPointerDown);
-        el.addEventListener("touchstart", onPointerDown, {passive: false});
+        el.addEventListener("mousedown", startResize);
+        el.addEventListener("touchstart", startResize, {passive: false});
         el.style.cursor = "ew-resize";
         return () => {
-            el.removeEventListener("mousedown", onPointerDown);
-            el.removeEventListener("touchstart", onPointerDown);
+            el.removeEventListener("mousedown", startResize);
+            el.removeEventListener("touchstart", startResize);
         };
     }, [map]);
 
@@ -151,7 +116,7 @@ function CircleResizeHandler({
     return (
         <Circle
             ref={circleRef}
-            center={[center.lat, center.lng]}
+            center={center}
             radius={radiusKm * 1000}
             pathOptions={{color: "transparent", weight: 24, fill: false}}
         />
@@ -168,24 +133,9 @@ function RectangleHandler({
     onDrawComplete: () => void;
 }) {
     const map = useMap();
-    const drawing = useRef(false);
-    const startLatLng = useRef<L.LatLng | null>(null);
-    const [preview, setPreview] = useState<L.LatLngBoundsExpression | null>(null);
-    const drawingEnabledRef = useRef(drawingEnabled);
-    const onBoundsChangeRef = useRef(onBoundsChange);
-    const onDrawCompleteRef = useRef(onDrawComplete);
-
-    useEffect(() => {
-        drawingEnabledRef.current = drawingEnabled;
-    }, [drawingEnabled]);
-
-    useEffect(() => {
-        onBoundsChangeRef.current = onBoundsChange;
-    }, [onBoundsChange]);
-
-    useEffect(() => {
-        onDrawCompleteRef.current = onDrawComplete;
-    }, [onDrawComplete]);
+    // Where the current drag started; null when not drawing
+    const drawStart = useRef<L.LatLng | null>(null);
+    const [preview, setPreview] = useState<L.LatLngBounds | null>(null);
 
     // Disable map dragging (including touch) while draw toggle is on
     useEffect(() => {
@@ -199,79 +149,56 @@ function RectangleHandler({
         };
     }, [drawingEnabled, map]);
 
-    const startDraw = useCallback(
-        (clientX: number, clientY: number, shiftKey: boolean) => {
-            if (!drawingEnabledRef.current && !shiftKey) {
-                return;
-            }
-            const containerPoint = getContainerPoint(map, clientX, clientY);
-            const latlng = map.containerPointToLatLng(containerPoint);
-            drawing.current = true;
-            startLatLng.current = latlng;
-            if (!drawingEnabledRef.current) {
-                // shift+drag: temporarily disable dragging
-                map.dragging.disable();
-            }
+    /** Returns whether a drawing was started */
+    const startDraw = useEffectEvent((clientX: number, clientY: number, shiftKey: boolean): boolean => {
+        if (!drawingEnabled && !shiftKey) {
+            return false;
+        }
+        drawStart.current = clientToLatLng(map, clientX, clientY);
+        if (!drawingEnabled) {
+            // shift+drag: temporarily disable dragging
+            map.dragging.disable();
+        }
+        setPreview(null);
+        return true;
+    });
+
+    const moveDraw = useEffectEvent((clientX: number, clientY: number) => {
+        if (drawStart.current) {
+            setPreview(L.latLngBounds(drawStart.current, clientToLatLng(map, clientX, clientY)));
+        }
+    });
+
+    const endDraw = useEffectEvent((clientX: number, clientY: number) => {
+        const start = drawStart.current;
+        if (!start) {
+            return;
+        }
+        drawStart.current = null;
+        // Re-enable dragging if it was a shift+drag (toggle wasn't on)
+        if (!drawingEnabled) {
+            map.dragging.enable();
+        }
+
+        const endPoint = getContainerPoint(map, clientX, clientY);
+        if (map.latLngToContainerPoint(start).distanceTo(endPoint) < MIN_DRAW_DISTANCE_PX) {
             setPreview(null);
-        },
-        [map],
-    );
+            return;
+        }
 
-    const moveDraw = useCallback(
-        (clientX: number, clientY: number) => {
-            if (!drawing.current || !startLatLng.current) {
-                return;
-            }
-            const containerPoint = getContainerPoint(map, clientX, clientY);
-            const latlng = map.containerPointToLatLng(containerPoint);
-            const bounds = L.latLngBounds(startLatLng.current, latlng);
-            setPreview(bounds);
-        },
-        [map],
-    );
-
-    const endDraw = useCallback(
-        (clientX: number, clientY: number) => {
-            if (!drawing.current || !startLatLng.current) {
-                return;
-            }
-            drawing.current = false;
-            // Re-enable dragging if it was a shift+drag (toggle wasn't on)
-            if (!drawingEnabledRef.current) {
-                map.dragging.enable();
-            }
-
-            const containerPoint = getContainerPoint(map, clientX, clientY);
-            const endLatLng = map.containerPointToLatLng(containerPoint);
-            const bounds = L.latLngBounds(startLatLng.current, endLatLng);
-            const ne = bounds.getNorthEast();
-            const sw = bounds.getSouthWest();
-
-            // Ignore tiny drags (likely accidental taps/clicks)
-            const pixelStart = map.latLngToContainerPoint(startLatLng.current);
-            const dist = pixelStart.distanceTo(containerPoint);
-            if (dist < 10) {
-                setPreview(null);
-                startLatLng.current = null;
-                return;
-            }
-
-            setPreview(bounds);
-            startLatLng.current = null;
-            onBoundsChangeRef.current({nelat: ne.lat, nelng: ne.lng, swlat: sw.lat, swlng: sw.lng});
-            onDrawCompleteRef.current();
-        },
-        [map],
-    );
+        const bounds = L.latLngBounds(start, map.containerPointToLatLng(endPoint));
+        setPreview(bounds);
+        onBoundsChange(latLngBoundsToBoundingBox(bounds));
+        onDrawComplete();
+    });
 
     useEffect(() => {
         const container = map.getContainer();
 
         const onMouseDown = (e: MouseEvent) => {
-            if (e.button !== 0) {
-                return;
+            if (e.button === 0) {
+                startDraw(e.clientX, e.clientY, e.shiftKey);
             }
-            startDraw(e.clientX, e.clientY, e.shiftKey);
         };
         const onMouseMove = (e: MouseEvent) => moveDraw(e.clientX, e.clientY);
         const onMouseUp = (e: MouseEvent) => endDraw(e.clientX, e.clientY);
@@ -280,27 +207,21 @@ function RectangleHandler({
             if (e.touches.length !== 1) {
                 return;
             }
-            if (!drawingEnabledRef.current) {
-                return;
-            }
-            e.preventDefault();
             const t = e.touches[0];
-            startDraw(t.clientX, t.clientY, false);
+            if (startDraw(t.clientX, t.clientY, false)) {
+                e.preventDefault();
+            }
         };
         const onTouchMove = (e: TouchEvent) => {
-            if (!drawing.current) {
-                return;
+            if (drawStart.current) {
+                e.preventDefault();
+                moveDraw(e.touches[0].clientX, e.touches[0].clientY);
             }
-            e.preventDefault();
-            const t = e.touches[0];
-            moveDraw(t.clientX, t.clientY);
         };
         const onTouchEnd = (e: TouchEvent) => {
-            if (!drawing.current) {
-                return;
+            if (drawStart.current) {
+                endDraw(e.changedTouches[0].clientX, e.changedTouches[0].clientY);
             }
-            const t = e.changedTouches[0];
-            endDraw(t.clientX, t.clientY);
         };
 
         container.addEventListener("mousedown", onMouseDown);
@@ -318,119 +239,56 @@ function RectangleHandler({
             container.removeEventListener("touchmove", onTouchMove);
             container.removeEventListener("touchend", onTouchEnd);
         };
-    }, [map, startDraw, moveDraw, endDraw]);
+    }, [map]);
 
-    if (!preview) {
-        return null;
-    }
-    return (
-        <Rectangle
-            bounds={preview}
-            pathOptions={{
-                color: "#3b82f6",
-                weight: 2,
-                fillOpacity: 0.15,
-            }}
-        />
-    );
+    return preview && <Rectangle bounds={preview} pathOptions={areaStyle(BLUE)} />;
 }
 
-function getContainerPoint(map: L.Map, clientX: number, clientY: number): L.Point {
-    const rect = map.getContainer().getBoundingClientRect();
-    return L.point(clientX - rect.left, clientY - rect.top);
-}
-
-function FitToCircle({center, radiusKm}: {center: Coordinates; radiusKm: number}) {
-    const map = useMap();
-    const prevCenter = useRef<string>("");
-
-    useEffect(() => {
-        const key = `${center.lat},${center.lng}`;
-        if (key !== prevCenter.current) {
-            prevCenter.current = key;
-            const bounds = L.latLng(center.lat, center.lng).toBounds(radiusKm * 2000);
-            map.fitBounds(bounds, {padding: [20, 20]});
-        }
-    }, [map, center, radiusKm]);
-
-    return null;
-}
-
-function FitToBounds({bounds}: {bounds: BoundingBox}) {
-    const map = useMap();
-    const prevRef = useRef<string>("");
-
-    useEffect(() => {
-        const key = `${bounds.nelat},${bounds.nelng},${bounds.swlat},${bounds.swlng}`;
-        if (key !== prevRef.current) {
-            prevRef.current = key;
-            const leafletBounds = L.latLngBounds([bounds.swlat, bounds.swlng], [bounds.nelat, bounds.nelng]);
-            map.fitBounds(leafletBounds, {padding: [20, 20]});
-        }
-    }, [map, bounds]);
-
-    return null;
-}
-
-export function InteractiveMap({
-    mode,
-    center,
-    radiusKm,
-    onCenterChange,
-    onRadiusChange,
-    bounds,
-    onBoundsChange,
-    drawingEnabled,
-    onDrawComplete,
-}: InteractiveMapProps) {
+export function InteractiveMap({selection, onChange, drawingEnabled, onDrawComplete}: InteractiveMapProps) {
     const [mapReady, setMapReady] = useState(false);
-    const handleReady = useCallback(() => setMapReady(true), []);
-
-    const useCrosshair = mode === "circle" || (mode === "rectangle" && drawingEnabled);
+    const {mode, center, radiusKm, bounds} = selection;
+    const useCrosshair = mode === "circle" || drawingEnabled;
 
     return (
         <MapContainer
-            center={center ? [center.lat, center.lng] : [20, 0]}
+            center={center ?? [20, 0]}
             zoom={center ? 10 : 2}
             className="h-80 sm:h-96 w-full rounded-lg border border-neutral-700"
             style={{cursor: useCrosshair ? "crosshair" : undefined}}
             zoomControl={true}
-            whenReady={handleReady}
+            whenReady={() => setMapReady(true)}
         >
             <Basemap />
 
-            {mapReady && mode === "circle" && <CircleHandler onCenterChange={onCenterChange} />}
+            {mapReady && mode === "circle" && (
+                <CircleHandler onCenterChange={(c) => onChange((prev) => ({...prev, center: c}))} />
+            )}
             {mapReady && mode === "rectangle" && (
                 <RectangleHandler
                     drawingEnabled={drawingEnabled}
-                    onBoundsChange={onBoundsChange}
+                    onBoundsChange={(b) => onChange((prev) => ({...prev, bounds: b}))}
                     onDrawComplete={onDrawComplete}
                 />
             )}
 
             {mode === "circle" && center && (
                 <>
-                    <Marker position={[center.lat, center.lng]} icon={markerIcon} />
-                    <Circle
-                        center={[center.lat, center.lng]}
-                        radius={radiusKm * 1000}
-                        pathOptions={{color: "#3b82f6", weight: 2, fillOpacity: 0.15}}
+                    <Marker position={center} icon={markerIcon} />
+                    <Circle center={center} radius={radiusKm * 1000} pathOptions={areaStyle(BLUE)} />
+                    <CircleResizeHandler
+                        center={center}
+                        radiusKm={radiusKm}
+                        onRadiusChange={(r) => onChange((prev) => ({...prev, radiusKm: r}))}
                     />
-                    <CircleResizeHandler center={center} radiusKm={radiusKm} onRadiusChange={onRadiusChange} />
-                    <FitToCircle center={center} radiusKm={radiusKm} />
+                    {/* Only refit when the center moves, so resizing the circle doesn't zoom the map mid-drag */}
+                    <FitBounds bounds={circleBounds(center, radiusKm * 1000)} fitKey={`${center.lat},${center.lng}`} />
                 </>
             )}
 
             {mode === "rectangle" && bounds && (
                 <>
-                    <Rectangle
-                        bounds={[
-                            [bounds.swlat, bounds.swlng],
-                            [bounds.nelat, bounds.nelng],
-                        ]}
-                        pathOptions={{color: "#3b82f6", weight: 2, fillOpacity: 0.15}}
-                    />
-                    <FitToBounds bounds={bounds} />
+                    <Rectangle bounds={boundingBoxToLatLngBounds(bounds)} pathOptions={areaStyle(BLUE)} />
+                    <FitBounds bounds={boundingBoxToLatLngBounds(bounds)} />
                 </>
             )}
         </MapContainer>

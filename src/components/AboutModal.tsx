@@ -1,4 +1,21 @@
+import {ExternalLink} from "./ExternalLink";
+
 declare const __COMMIT_HASH__: string;
+
+const REPO_URL = "https://github.com/naiello/taxon.me";
+const LINK_CLASS = "text-green-400 hover:underline";
+
+export function AboutButton({onClick, className = ""}: {onClick: () => void; className?: string}) {
+    return (
+        <button
+            onClick={onClick}
+            className={`w-6 h-6 rounded-full border border-neutral-600 hover:border-neutral-400 text-neutral-500 hover:text-neutral-300 transition-colors cursor-pointer flex items-center justify-center text-xs font-semibold ${className}`}
+            aria-label="About"
+        >
+            ?
+        </button>
+    );
+}
 
 interface Props {
     onClose: () => void;
@@ -7,7 +24,6 @@ interface Props {
 export function AboutModal({onClose}: Props) {
     const timestamp = new Date().toISOString();
     const commitHash = __COMMIT_HASH__;
-    const commitUrl = `https://github.com/naiello/taxon.me/commit/${commitHash}`;
 
     return (
         <div
@@ -30,40 +46,25 @@ export function AboutModal({onClose}: Props) {
                 </div>
 
                 <p>
-                    <a href="https://taxon.me" className="text-green-400 hover:underline">
+                    <a href="https://taxon.me" className={LINK_CLASS}>
                         taxon.me
                     </a>{" "}
                     is an open-source project. You can find the source code{" "}
-                    <a
-                        href="https://github.com/naiello/taxon.me"
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="text-green-400 hover:underline"
-                    >
+                    <ExternalLink href={REPO_URL} className={LINK_CLASS}>
                         on GitHub
-                    </a>
+                    </ExternalLink>
                     .
                 </p>
 
                 <p>
                     This site uses data from{" "}
-                    <a
-                        href="https://inaturalist.org"
-                        target="_blank"
-                        rel="noopener"
-                        className="text-green-400 hover:underline"
-                    >
+                    <ExternalLink href="https://inaturalist.org" className={LINK_CLASS}>
                         iNaturalist
-                    </a>
+                    </ExternalLink>
                     , but it is not affiliated with iNaturalist. If you like this project, consider{" "}
-                    <a
-                        href="https://www.inaturalist.org/pages/giving"
-                        target="_blank"
-                        rel="noopener"
-                        className="text-green-400 hover:underline"
-                    >
+                    <ExternalLink href="https://www.inaturalist.org/pages/giving" className={LINK_CLASS}>
                         donating to iNaturalist
-                    </a>{" "}
+                    </ExternalLink>{" "}
                     to support their work.
                 </p>
 
@@ -76,27 +77,17 @@ export function AboutModal({onClose}: Props) {
 
                 <p>
                     If you find a bug, feel free to{" "}
-                    <a
-                        href="https://github.com/naiello/taxon.me/issues"
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="text-green-400 hover:underline"
-                    >
+                    <ExternalLink href={`${REPO_URL}/issues`} className={LINK_CLASS}>
                         open an issue on GitHub.
-                    </a>{" "}
+                    </ExternalLink>{" "}
                     Please include the following information:
                 </p>
                 <ul className="list-disc list-inside space-y-1 pl-2">
                     <li>
                         Commit:{" "}
-                        <a
-                            href={commitUrl}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className="font-mono text-green-400 hover:underline"
-                        >
+                        <ExternalLink href={`${REPO_URL}/commit/${commitHash}`} className={`font-mono ${LINK_CLASS}`}>
                             {commitHash}
-                        </a>
+                        </ExternalLink>
                         .
                     </li>
                     <li>

@@ -139,8 +139,7 @@ export function QuizCard({observation, onOutcome, onNext}: Props) {
                     <>
                         <TaxonAutocomplete
                             onSubmit={checkGuess}
-                            disabled={false}
-                            onShowAnswer={handleShowAnswer}
+                            onSkip={handleShowAnswer}
                             wrongCount={guesses.filter((g) => g === "incorrect").length}
                             partialCount={partialCount}
                             partialTaxonId={partialTaxonId}
