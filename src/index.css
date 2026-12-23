@@ -5,6 +5,17 @@
     max-width: none !important;
 }
 
+/* Delayed so that it doesn't flash up when the map loads quickly */
+.map-loading {
+    animation: map-loading-appear 0.2s ease-out 0.2s backwards;
+}
+
+@keyframes map-loading-appear {
+    from {
+        opacity: 0;
+    }
+}
+
 @keyframes flash-red {
     0%,
     100% {
